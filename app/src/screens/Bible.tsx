@@ -21,6 +21,7 @@ import { useAccessibility } from '../theme/AccessibilityContext';
 import { spacing } from '../theme/theme';
 import {
   fetchScripture,
+  getReaderChapterReference,
   getBibleReaderTextSize,
   saveLastPosition,
   saveBibleReaderTextSize,
@@ -450,7 +451,7 @@ function BibleReader({
 
     try {
       // Always load the chapter so the verse picker remains available after a verse is chosen.
-      const ref = `${book} ${chapter}`;
+      const ref = getReaderChapterReference(book, chapter);
       const data = await fetchScripture(ref);
       setPassage(data);
       if (!isGuidedDailyReading && !isDirectReference) {
