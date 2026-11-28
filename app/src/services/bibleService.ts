@@ -5,6 +5,16 @@ const CACHE_PREFIX = '@word_alive_scripture_';
 export const LAST_POSITION_KEY = '@word_alive_last_position';
 const READER_TEXT_SIZE_KEY = '@word_alive_bible_reader_text_size';
 
+// bible-api.com treats "Obadiah 1" (and the other single-chapter books) as
+// verse 1. Use an explicit range whenever the reader needs the whole chapter.
+const SINGLE_CHAPTER_BOOK_VERSE_COUNTS: Record<string, number> = {
+  obadiah: 21,
+  philemon: 25,
+  '2 john': 13,
+  '3 john': 15,
+  jude: 25,
+};
+
 export type BibleReaderTextSize = 'standard' | 'large' | 'extraLarge';
 
 const BIBLE_READER_TEXT_SIZES: BibleReaderTextSize[] = [
@@ -18,6 +28,13 @@ export type DailyVersePreview = {
   text: string;
 };
 
+export function getReaderChapterReference(book: string, chapter: number) {
+  const verseCount = chapter === 1
+    ? SINGLE_CHAPTER_BOOK_VERSE_COUNTS[book.trim().toLowerCase()]
+    : undefined;
+
+  return verseCount ? `${book} 1:1-${verseCount}` : `${book} ${chapter}`;
+}
 
 function getCacheKey(reference: string) {
   return `${CACHE_PREFIX}${reference.replace(/\s+/g, '_').toLowerCase()}`;
