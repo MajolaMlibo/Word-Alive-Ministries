@@ -20,6 +20,7 @@ import { useContentList } from '../components/useContentList';
 import MembersManager from '../components/MembersManager';
 import PrayerInbox from '../components/PrayerInbox';
 import RichTextField from '../components/RichTextField';
+import StudyCommentsManager from '../components/StudyCommentsManager';
 import {
   Announcement,
   BibleStudy,
@@ -28,6 +29,7 @@ import {
   LiveStream,
   MinistryLink,
   ReadingPlan,
+  ReadingPlanEnrollmentMode,
   StudyMedia,
 } from '../services/database';
 import {
@@ -37,7 +39,9 @@ import {
   deleteLiveStream,
   deleteMinistryLink,
   getAdminAnnouncements,
+  getAdminAllDailyReadings,
   getAdminBibleStudies,
+  getAdminCurrentAndUpcomingDailyReadings,
   getAdminDailyReadings,
   readingDayNumber,
   getAdminLiveStreams,
@@ -50,7 +54,9 @@ import {
   saveMinistryLink,
   saveReadingPlan,
 } from '../services/adminService';
+import { getSouthAfricaDate } from '../services/dailyReadingService';
 import { getCurrentUserRole, isAdminRole } from '../services/roleService';
+import { validateScriptureReference } from '../services/scriptureReference';
 import { supabase } from '../services/supabase';
 import {
   chooseAndUploadStudyImages,
@@ -61,13 +67,21 @@ import {
 import { useAccessibility } from '../theme/AccessibilityContext';
 import { spacing } from '../theme/theme';
 
-type AdminSection = 'prayer' | 'announcements' | 'studies' | 'plans' | 'readings' | 'streams' | 'links' | 'members';
+type AdminSection = 'prayer' | 'announcements' | 'studies' | 'comments' | 'plans' | 'readings' | 'streams' | 'links' | 'members';
+
+type ReadingIntegrityIssue = {
+  reading: DailyReading;
+  error: string;
+  suggestedReference?: string;
+};
 
 const CONTENT_STATUSES: ContentStatus[] = ['draft', 'published', 'archived'];
+const PLAN_ENROLLMENT_MODES: ReadingPlanEnrollmentMode[] = ['required', 'optional'];
 const SECTIONS: { key: AdminSection; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'prayer', label: 'Prayer', icon: 'heart-outline' },
   { key: 'announcements', label: 'Notices', icon: 'megaphone-outline' },
   { key: 'studies', label: 'Studies', icon: 'school-outline' },
+  { key: 'comments', label: 'Comments', icon: 'chatbubbles-outline' },
   { key: 'plans', label: 'Plans', icon: 'list-outline' },
   { key: 'readings', label: 'Readings', icon: 'book-outline' },
   { key: 'links', label: 'Links', icon: 'link-outline' },
@@ -153,6 +167,31 @@ function ContentStatusPicker({
       ))}
     </View>
   );
+}
+
+function PlanEnrollmentModePicker({
+  value,
+  onChange,
+  disabled,
+  styles,
+}: {
+  value: ReadingPlanEnrollmentMode;
+  onChange: (value: ReadingPlanEnrollmentMode) => void;
+  disabled?: boolean;
+  styles: any;
+}) {
+  return <View style={styles.statusPicker}>
+    {PLAN_ENROLLMENT_MODES.map((mode) => <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: value === mode, disabled }}
+      disabled={disabled}
+      key={mode}
+      onPress={() => onChange(mode)}
+      style={[styles.statusOption, value === mode && styles.statusOptionActive, disabled && styles.disabledButton]}
+    >
+      <Text style={[styles.statusOptionText, value === mode && styles.statusOptionTextActive]}>{mode === 'required' ? 'Required' : 'Optional'}</Text>
+    </TouchableOpacity>)}
+  </View>;
 }
 
 function Field({
@@ -607,7 +646,7 @@ function StudiesManager({ administratorId, styles }: { administratorId: string; 
 }
 
 function PlansManager({ administratorId, styles }: { administratorId: string; styles: any }) {
-  const blank = () => ({ name: '', year: '', description: '', status: 'draft' as ContentStatus });
+  const blank = () => ({ name: '', year: '', description: '', status: 'draft' as ContentStatus, enrollmentMode: 'required' as ReadingPlanEnrollmentMode });
   const [plans, setPlans] = useState<ReadingPlan[]>([]);
   const [form, setForm] = useState(blank);
   const [draftNumber, setDraftNumber] = useState(0);
@@ -622,16 +661,21 @@ function PlansManager({ administratorId, styles }: { administratorId: string; st
   }, []);
   useEffect(() => { void load(); }, [load]);
   const reset = () => { setDraftNumber(n => n + 1); setEditing(null); setForm(blank()); };
-  const edit = (plan: ReadingPlan) => { setEditing(plan); setForm({ name: plan.name, year: String(plan.plan_year), description: plan.description || '', status: plan.status }); };
+  const edit = (plan: ReadingPlan) => { setEditing(plan); setForm({ name: plan.name, year: String(plan.plan_year), description: plan.description || '', status: plan.status, enrollmentMode: plan.enrollment_mode }); };
   const save = async () => {
     const year = Number(form.year);
     if (!form.name.trim() || !Number.isInteger(year) || year < 2000 || year > 2100) {
       Alert.alert('Check plan details', 'A name and year between 2000 and 2100 are required.'); return;
     }
     setSaving(true);
-    const { plan, error } = await saveReadingPlan({ name: form.name, planYear: year, description: toOptional(form.description), status: form.status }, administratorId, editing?.id);
+    const { plan, error } = await saveReadingPlan({ name: form.name, planYear: year, description: toOptional(form.description), status: form.status, enrollmentMode: form.enrollmentMode }, administratorId, editing?.id);
     setSaving(false);
-    if (error || !plan) { Alert.alert('Unable to save plan', 'Plan names must be unique within the same year.'); return; }
+    if (error || !plan) {
+      Alert.alert('Unable to save plan', error?.message?.includes('Archive a published reading plan')
+        ? 'Published plans keep their member-access setting. Archive this plan first, then save the access change.'
+        : 'Plan names must be unique within the same year.');
+      return;
+    }
     setPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)].sort((a, b) => b.plan_year - a.plan_year));
     reset();
   };
@@ -640,11 +684,15 @@ function PlansManager({ administratorId, styles }: { administratorId: string; st
       <Field label="Plan name" value={form.name} onChangeText={(name) => setForm(current => ({ ...current, name }))} styles={styles} />
       <Field label="Plan year" value={form.year} onChangeText={(year) => setForm(current => ({ ...current, year }))} keyboardType="numeric" placeholder="2027" styles={styles} />
       <Field label="Description (optional)" value={form.description} onChangeText={(description) => setForm(current => ({ ...current, description }))} multiline documentId={editing?.id || 'new-reading-plan-' + draftNumber} styles={styles} />
+      <Text style={styles.fieldLabel}>Member access</Text>
+      <PlanEnrollmentModePicker value={form.enrollmentMode} onChange={(enrollmentMode) => setForm(current => ({ ...current, enrollmentMode }))} disabled={editing?.status === 'published'} styles={styles} />
+      <Text style={styles.helperText}>{form.enrollmentMode === 'required' ? 'Required plans appear for every member and cannot be left.' : 'Optional plans appear in Calendar search; members choose whether to join them.'}</Text>
+      {editing?.status === 'published' ? <Text style={styles.helperText}>Published plans keep this setting. Archive the plan before changing it.</Text> : null}
       <Text style={styles.fieldLabel}>Status</Text><ContentStatusPicker value={form.status} onChange={(status) => setForm(current => ({ ...current, status }))} styles={styles} />
       <ContentActions saving={saving} editing={Boolean(editing)} onSave={() => void save()} onCancel={reset} styles={styles} />
     </EditorCard>
     <Text style={styles.listTitle}>Reading plans</Text>
-    {loading ? <ActivityIndicator color={styles.primaryColor} size="large" style={styles.loading} /> : plans.length ? plans.map((plan) => <ContentListCard key={plan.id} title={`${plan.name} (${plan.plan_year})`} subtitle={titleCase(plan.status)} onEdit={() => edit(plan)} onDelete={undefined} styles={styles} />) : <EmptyState icon="list-outline" message="No reading plans found." styles={styles} />}
+    {loading ? <ActivityIndicator color={styles.primaryColor} size="large" style={styles.loading} /> : plans.length ? plans.map((plan) => <ContentListCard key={plan.id} title={`${plan.name} (${plan.plan_year})`} subtitle={`${titleCase(plan.status)} · ${plan.enrollment_mode === 'required' ? 'Required' : 'Optional'}`} onEdit={() => edit(plan)} onDelete={undefined} styles={styles} />) : <EmptyState icon="list-outline" message="No reading plans found." styles={styles} />}
   </View>;
 }
 
@@ -670,8 +718,16 @@ function ReadingsManager({ administratorId, styles, scrollTo }: {
   const [month, setMonth] = useState<number | null>(new Date().getMonth());
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState(false);
+  const [integrityIssues, setIntegrityIssues] = useState<ReadingIntegrityIssue[]>([]);
+  const [integrityLoading, setIntegrityLoading] = useState(true);
+  const [integrityLoadError, setIntegrityLoadError] = useState(false);
+  const [integrityScope, setIntegrityScope] = useState<'current' | 'all'>('current');
+  const [integrityRevision, setIntegrityRevision] = useState(0);
   const sectionY = useRef(0);
   const revealId = useRef<string | null>(null);
+  const scriptureValidation = form.scripture.trim()
+    ? validateScriptureReference(form.scripture)
+    : null;
 
   useEffect(() => {
     let active = true;
@@ -706,12 +762,53 @@ function ReadingsManager({ administratorId, styles, scrollTo }: {
     return () => { active = false; };
   }, [form.planId, year, month, revision]);
 
+  useEffect(() => {
+    let active = true;
+    setIntegrityLoading(true);
+    setIntegrityLoadError(false);
+    const load = integrityScope === 'current'
+      ? getAdminCurrentAndUpcomingDailyReadings(getSouthAfricaDate())
+      : getAdminAllDailyReadings();
+
+    load.then(({ readings: items, error }) => {
+      if (!active) return;
+      if (error) {
+        setIntegrityIssues([]);
+        setIntegrityLoadError(true);
+      } else {
+        setIntegrityIssues(items.flatMap((reading) => {
+          const validation = validateScriptureReference(reading.scripture_ref);
+          return validation.isValid ? [] : [{
+            reading,
+            error: validation.error,
+            suggestedReference: validation.suggestedReference,
+          }];
+        }));
+      }
+      setIntegrityLoading(false);
+    });
+
+    return () => { active = false; };
+  }, [integrityRevision, integrityScope]);
+
   const reset = () => { setDraftNumber(n => n + 1); setEditing(null); setForm(blank(form.planId)); };
   const edit = (reading: DailyReading) => {
     scrollTo(sectionY.current);
     setChoosingPlan(false);
+    setMonth(Number(reading.scheduled_date.slice(5, 7)) - 1);
     setEditing(reading);
     setForm({ planId: reading.plan_id, date: reading.scheduled_date, scripture: reading.scripture_ref, reflection: reading.reflection || '', audioUrl: reading.audio_url || '', status: reading.status });
+  };
+  const reviewIssue = (issue: ReadingIntegrityIssue) => {
+    if (saving) return;
+    const open = () => edit(issue.reading);
+    const hasUnsavedChanges = editing || JSON.stringify(form) !== JSON.stringify(blank(form.planId));
+    if (hasUnsavedChanges) {
+      Alert.alert('Review another reading?', 'Discard the reading currently being edited?', [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Review reading', onPress: open },
+      ]);
+    } else open();
   };
   const selectPlan = (plan: ReadingPlan) => {
     if (editing || saving) return;
@@ -737,16 +834,27 @@ function ReadingsManager({ administratorId, styles, scrollTo }: {
     if (!dayNumber || !form.scripture.trim()) {
       Alert.alert('Check reading details', `Choose a date in ${year} and enter a Scripture reference.`); return;
     }
+    const mayArchiveLegacyInvalidReference = Boolean(editing)
+      && form.status === 'archived'
+      && form.scripture.trim() === editing?.scripture_ref.trim();
+    if (scriptureValidation && !scriptureValidation.isValid && !mayArchiveLegacyInvalidReference) {
+      Alert.alert(
+        'Fix Scripture reference',
+        `${scriptureValidation.error}${scriptureValidation.suggestedReference ? ` Use “${scriptureValidation.suggestedReference}”.` : ''}`
+      );
+      return;
+    }
     if (form.audioUrl && !isHttpsUrl(form.audioUrl)) { Alert.alert('Check audio link', 'Audio links must begin with https://.'); return; }
     setSaving(true);
     const { reading, error } = await saveDailyReading({ planId: form.planId, dayNumber, scheduledDate: form.date, scriptureRef: form.scripture, reflection: toOptional(form.reflection), audioUrl: toOptional(form.audioUrl), status: form.status, publishedAt: editing?.published_at || null }, administratorId, editing?.id);
     setSaving(false);
-    if (error || !reading) { Alert.alert('Unable to save reading', error?.message?.includes('Publish the reading plan') ? 'Publish the year plan first, or save the reading as a draft.' : 'Check the day number and date. Only one reading across all plans can be published for a date.'); return; }
+    if (error || !reading) { Alert.alert('Unable to save reading', error?.message?.includes('Publish the reading plan') ? 'Publish the year plan first, or save the reading as a draft.' : 'Check the day number and date. Each plan can have one reading per date.'); return; }
     revealId.current = reading.id;
     setLoading(true);
     setMonth(Number(reading.scheduled_date.slice(5, 7)) - 1);
     reset();
     setRevision(v => v + 1);
+    setIntegrityRevision(v => v + 1);
   };
   const remove = (reading: DailyReading) => Alert.alert('Delete unused draft?', 'A reading with member completions must be archived instead.', [
     { text: 'Cancel', style: 'cancel' },
@@ -758,12 +866,47 @@ function ReadingsManager({ administratorId, styles, scrollTo }: {
       }
       setReadings(current => current.filter(item => item.id !== reading.id));
       if (editing?.id === reading.id) reset();
+      setIntegrityRevision(v => v + 1);
     } },
   ]);
   if (plansFailed) return <EmptyState icon="alert-circle-outline" message="Could not load reading plans. Pull down to refresh." styles={styles} />;
   if (!plans) return <ActivityIndicator color={styles.primaryColor} />;
   if (!plans.length) return <EmptyState icon="book-outline" message="Create a reading plan in Plans to schedule readings." styles={styles} />;
   return <View onLayout={event => { sectionY.current = event.nativeEvent.layout.y; }}>
+    <View style={styles.integrityCard}>
+      <Text style={styles.integrityTitle}>Reading checks</Text>
+      <Text style={styles.panelHint}>Checks Bible-book names and chapter ranges before a reading can be saved. Exact verse counts still need a final reader check.</Text>
+      <View style={styles.integrityScopeRow}>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: integrityScope === 'current' }}
+          style={[styles.integrityScopeButton, integrityScope === 'current' && styles.integrityScopeButtonActive]}
+          onPress={() => setIntegrityScope('current')}>
+          <Text style={[styles.integrityScopeText, integrityScope === 'current' && styles.integrityScopeTextActive]}>Current & upcoming</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: integrityScope === 'all' }}
+          style={[styles.integrityScopeButton, integrityScope === 'all' && styles.integrityScopeButtonActive]}
+          onPress={() => setIntegrityScope('all')}>
+          <Text style={[styles.integrityScopeText, integrityScope === 'all' && styles.integrityScopeTextActive]}>All active</Text>
+        </TouchableOpacity>
+      </View>
+      {integrityLoading ? <ActivityIndicator color={styles.primaryColor} style={styles.integrityLoading} /> :
+        integrityLoadError ? <TouchableOpacity accessibilityRole="button" onPress={() => setIntegrityRevision(value => value + 1)}>
+          <Text style={styles.warningText}>Unable to run reading checks. Tap to retry.</Text>
+        </TouchableOpacity> : integrityIssues.length ? <>
+          <Text style={styles.warningText}>{integrityIssues.length} reading{integrityIssues.length === 1 ? '' : 's'} need{integrityIssues.length === 1 ? 's' : ''} correction before they can be saved or published.</Text>
+          {integrityIssues.map((issue) => {
+            const issuePlan = plans.find((plan) => plan.id === issue.reading.plan_id);
+            return <TouchableOpacity key={issue.reading.id} accessibilityRole="button"
+              accessibilityLabel={`Review ${issue.reading.scheduled_date}: ${issue.reading.scripture_ref}`}
+              style={styles.integrityIssue} onPress={() => reviewIssue(issue)}>
+              <Text style={styles.integrityIssueDate}>{issue.reading.scheduled_date} · {issuePlan?.name || 'Unknown plan'}</Text>
+              <Text style={styles.integrityIssueReference}>{issue.reading.scripture_ref}</Text>
+              <Text style={styles.integrityIssueReason}>{issue.error}</Text>
+              {issue.suggestedReference ? <Text style={styles.integrityIssueSuggestion}>Suggested: {issue.suggestedReference}</Text> : null}
+              <Text style={styles.integrityIssueAction}>Review and fix</Text>
+            </TouchableOpacity>;
+          })}
+        </> : <Text style={styles.integritySuccess}>No book or chapter-range issues found in these active readings.</Text>}
+    </View>
     <EditorCard title={editing ? 'Edit daily reading' : 'New daily reading'} styles={styles}>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: choosingPlan, disabled: !!editing || saving }}
         disabled={!!editing || saving} style={styles.planButton} onPress={() => setChoosingPlan(open => !open)}>
@@ -778,6 +921,13 @@ function ReadingsManager({ administratorId, styles, scrollTo }: {
       <DateTimeField label="Scheduled date" initialDate={year ? year + '-' + String((month ?? 0) + 1).padStart(2, '0') + '-01' : undefined} value={form.date} onChange={(date) => setForm(current => ({ ...current, date }))} mode="date" styles={styles} />
       <Text style={styles.itemMeta}>{dayNumber ? `Day ${dayNumber} of ${year}` : form.date ? `Choose a date in ${year}.` : 'Day number is calculated from the scheduled date.'}</Text>
       <Field label="Scripture reference" value={form.scripture} onChangeText={(scripture) => setForm(current => ({ ...current, scripture }))} placeholder="Psalms 107-111" styles={styles} />
+      {scriptureValidation && !scriptureValidation.isValid ? <View style={styles.referenceFeedback} accessibilityLiveRegion="polite">
+        <Text style={styles.warningText}>{scriptureValidation.error}{form.status === 'archived' ? ' This entry may be archived, or correct the reference before saving.' : ''}</Text>
+        {scriptureValidation.suggestedReference ? <TouchableOpacity accessibilityRole="button"
+          onPress={() => setForm(current => ({ ...current, scripture: scriptureValidation.suggestedReference! }))}>
+          <Text style={styles.referenceSuggestion}>Use {scriptureValidation.suggestedReference}</Text>
+        </TouchableOpacity> : null}
+      </View> : scriptureValidation && scriptureValidation.normalizedReference !== form.scripture.trim() ? <Text style={styles.referenceHint}>Will be saved as {scriptureValidation.normalizedReference}</Text> : null}
       <Field label="Reflection (optional)" value={form.reflection} onChangeText={(reflection) => setForm(current => ({ ...current, reflection }))} multiline documentId={editing?.id || 'new-daily-reading-' + draftNumber} styles={styles} />
       <Field label="Audio HTTPS link (optional)" value={form.audioUrl} onChangeText={(audioUrl) => setForm(current => ({ ...current, audioUrl }))} keyboardType="url" styles={styles} />
       <Text style={styles.fieldLabel}>Status</Text><ContentStatusPicker value={form.status} onChange={(status) => setForm(current => ({ ...current, status }))} styles={styles} />
@@ -976,9 +1126,10 @@ export default function AdminScreen({ registerMemberBack }: { registerMemberBack
       {section === 'prayer' && prayerAccess.may_read ? <PrayerInbox styles={styles} /> : null}
       {section === 'announcements' ? <AnnouncementsManager administratorId={administratorId} styles={styles} /> : null}
       {section === 'studies' ? <StudiesManager administratorId={administratorId} styles={styles} /> : null}
+      {section === 'comments' ? <StudyCommentsManager styles={styles} /> : null}
       {section === 'plans' ? <PlansManager administratorId={administratorId} styles={styles} /> : null}
       {section === 'readings' ? <ReadingsManager administratorId={administratorId} styles={styles} scrollTo={y => scroll.current?.scrollTo({ y, animated: true })} /> : null}
-      {section === 'announcements' ? <StreamsManager administratorId={administratorId} styles={styles} /> : null}
+      {section === 'streams' ? <StreamsManager administratorId={administratorId} styles={styles} /> : null}
       {section === 'members' && viewMembers ? <MembersManager canEdit={manageMembers} registerMemberBack={registerMemberBack} styles={styles} ownerId={administratorId} onSelfChange={checkAccess} /> : null}
       {section === 'links' ? <LinksManager administratorId={administratorId} styles={styles} /> : null}
     </ScrollView>
@@ -993,10 +1144,11 @@ function makeStyles(colors: any, fonts: any) {
     panelHint: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.5, marginBottom: spacing.sm }, editorCard: { backgroundColor: colors.surface, borderRadius: 20, padding: spacing.lg }, editorTitle: { color: colors.primary, fontSize: fonts.subtitle, fontWeight: '700', marginBottom: spacing.sm },
     fieldWrap: { marginTop: spacing.sm }, fieldLabel: { color: colors.text, fontSize: fonts.caption, fontWeight: '700', marginBottom: 4 }, field: { borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, color: colors.text, fontSize: fonts.body, minHeight: 45, paddingHorizontal: spacing.sm }, textArea: { minHeight: 100, paddingTop: spacing.sm }, richTextHint: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.4, marginBottom: spacing.xs }, richEditorFrame: { borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, overflow: 'hidden' }, richEditor: { backgroundColor: colors.surface, flex: 0 }, pickerFieldRow: { alignItems: 'center', flexDirection: 'row' }, pickerField: { alignItems: 'center', borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, flex: 1, flexDirection: 'row', minHeight: 45, paddingHorizontal: spacing.sm }, pickerFieldText: { color: colors.text, fontSize: fonts.body, marginLeft: spacing.xs }, pickerFieldPlaceholder: { color: colors.textMuted }, clearPickerButton: { marginLeft: spacing.xs, padding: spacing.xs },
     statusPicker: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.sm }, statusOption: { borderColor: colors.borderSoft, borderRadius: 10, borderWidth: 1, marginRight: 6, marginTop: 4, paddingHorizontal: 9, paddingVertical: 7 }, statusOptionActive: { backgroundColor: colors.primary, borderColor: colors.primary }, statusOptionText: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700' }, statusOptionTextActive: { color: '#FFF' },
-    primaryButton: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 14, flexDirection: 'row', justifyContent: 'center', marginTop: spacing.md, paddingVertical: 14 }, primaryButtonText: { color: '#FFF', fontSize: fonts.body, fontWeight: '700', marginLeft: spacing.xs }, disabledButton: { opacity: 0.65 }, cancelButton: { alignItems: 'center', marginTop: spacing.sm, paddingVertical: spacing.xs }, cancelButtonText: { color: colors.primary, fontSize: fonts.body, fontWeight: '700' },
+    primaryButton: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 14, flexDirection: 'row', justifyContent: 'center', marginTop: spacing.md, minHeight: 48, paddingHorizontal: spacing.md, paddingVertical: 12 }, primaryButtonText: { color: '#FFF', flexShrink: 1, fontSize: fonts.body, fontWeight: '700', lineHeight: fonts.body * 1.3, marginLeft: spacing.xs, textAlign: 'center' }, disabledButton: { opacity: 0.65 }, cancelButton: { alignItems: 'center', marginTop: spacing.sm, paddingVertical: spacing.xs }, cancelButtonText: { color: colors.primary, fontSize: fonts.body, fontWeight: '700' },
     listTitle: { color: colors.text, fontSize: fonts.subtitle, fontWeight: '700', marginBottom: spacing.sm, marginTop: spacing.xl }, loading: { marginTop: spacing.lg }, itemCard: { backgroundColor: colors.surface, borderRadius: 18, marginBottom: spacing.sm, padding: spacing.md }, itemTitle: { color: colors.text, fontSize: fonts.body, fontWeight: '700' }, itemMeta: { color: colors.textMuted, fontSize: fonts.caption, marginTop: 3 }, itemDescription: { color: colors.text, fontSize: fonts.body, lineHeight: fonts.body * 1.5, marginTop: spacing.xs }, cardActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing.sm }, editText: { color: colors.primary, fontSize: fonts.body, fontWeight: '700', marginRight: spacing.md }, deleteText: { color: colors.danger, fontSize: fonts.body, fontWeight: '700' },
-    switchRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm }, switchLabel: { color: colors.text, flex: 1, fontSize: fonts.caption, fontWeight: '600', paddingRight: spacing.sm }, outlineButton: { alignItems: 'center', borderColor: colors.primary, borderRadius: 12, borderWidth: 1, marginTop: spacing.sm, paddingVertical: 10 }, outlineButtonText: { color: colors.primary, fontSize: fonts.body, fontWeight: '700' }, adminDeleteButton: { alignItems: 'center', marginTop: spacing.sm, paddingVertical: spacing.xs }, adminDeleteButtonText: { color: colors.danger, fontSize: fonts.caption, fontWeight: '700' },
+    switchRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm }, switchLabel: { color: colors.text, flex: 1, fontSize: fonts.caption, fontWeight: '600', paddingRight: spacing.sm }, outlineButton: { alignItems: 'center', borderColor: colors.primary, borderRadius: 12, borderWidth: 1, justifyContent: 'center', marginTop: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md, paddingVertical: 10 }, outlineButtonText: { color: colors.primary, flexShrink: 1, fontSize: fonts.body, fontWeight: '700', lineHeight: fonts.body * 1.3, textAlign: 'center' }, adminDeleteButton: { alignItems: 'center', marginTop: spacing.sm, paddingVertical: spacing.xs }, adminDeleteButtonText: { color: colors.danger, fontSize: fonts.caption, fontWeight: '700' },
     emptyCard: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 18, padding: spacing.xl }, emptyText: { color: colors.textMuted, fontSize: fonts.body, lineHeight: fonts.body * 1.5, marginTop: spacing.sm, textAlign: 'center' }, deniedTitle: { color: colors.text, fontSize: fonts.subtitle, fontWeight: '700', marginTop: spacing.sm }, deniedText: { color: colors.textMuted, fontSize: fonts.body, lineHeight: fonts.body * 1.5, marginTop: spacing.xs, textAlign: 'center' },
+    integrityCard: { backgroundColor: colors.surface, borderRadius: 20, marginBottom: spacing.lg, padding: spacing.lg }, integrityTitle: { color: colors.primary, fontSize: fonts.subtitle, fontWeight: '700', marginBottom: spacing.xs }, integrityScopeRow: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.sm }, integrityScopeButton: { borderColor: colors.borderSoft, borderRadius: 10, borderWidth: 1, flex: 1, paddingHorizontal: spacing.sm, paddingVertical: 8 }, integrityScopeButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary }, integrityScopeText: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', textAlign: 'center' }, integrityScopeTextActive: { color: '#FFF' }, integrityLoading: { marginTop: spacing.sm }, integrityIssue: { borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, marginTop: spacing.sm, padding: spacing.sm }, integrityIssueDate: { color: colors.textMuted, fontSize: fonts.caption }, integrityIssueReference: { color: colors.text, fontSize: fonts.body, fontWeight: '700', marginTop: 3 }, integrityIssueReason: { color: colors.danger, fontSize: fonts.caption, lineHeight: fonts.caption * 1.4, marginTop: 3 }, integrityIssueSuggestion: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', marginTop: 3 }, integrityIssueAction: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', marginTop: spacing.xs }, integritySuccess: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', marginTop: spacing.sm }, referenceFeedback: { marginTop: spacing.xs }, referenceHint: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.4, marginTop: spacing.xs }, referenceSuggestion: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', marginTop: spacing.xs },
     planButton: { borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, marginTop: spacing.sm, padding: spacing.sm }, planButtonLabel: { color: colors.textMuted, fontSize: fonts.caption }, planButtonValue: { color: colors.text, fontSize: fonts.body, fontWeight: '700', marginTop: 3 }, planButtonHint: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', marginTop: 3 }, warningText: { color: colors.danger, fontSize: fonts.caption, lineHeight: fonts.caption * 1.5, marginTop: spacing.sm },
     studyImagesEditor: { borderTopColor: colors.borderSoft, borderTopWidth: 1, marginTop: spacing.lg, paddingTop: spacing.md }, helperText: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.5 }, studyImageList: { gap: spacing.sm, paddingVertical: spacing.sm }, studyImageItem: { height: 96, position: 'relative', width: 96 }, studyImagePreview: { borderRadius: 10, height: 96, width: 96 }, removeStudyImageButton: { alignItems: 'center', backgroundColor: colors.danger, borderRadius: 14, height: 28, justifyContent: 'center', position: 'absolute', right: -6, top: -6, width: 28 }, addStudyImageButton: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', marginTop: spacing.sm, minHeight: 46, paddingHorizontal: spacing.md }, addStudyImageButtonText: { color: '#FFF', fontSize: fonts.body, fontWeight: '700', marginLeft: spacing.xs },
   });

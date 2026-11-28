@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { useRoute } from '@react-navigation/native';
 import { useAccessibility } from '../theme/AccessibilityContext';
 import { spacing } from '../theme/theme';
 import {
@@ -28,8 +29,8 @@ import {
 } from '../services/bibleService';
 import {
   completeDailyReading,
-  getDailyReadingCompletion,
-  getTodaysDailyReading,
+  getDailyReadingCompletions,
+  getTodaysDailyReadings,
 } from '../services/dailyReadingService';
 import {
   BibleHighlightColor,
@@ -37,12 +38,19 @@ import {
   DailyReading,
 } from '../services/database';
 import {
-  getAllBibleVerseSaves,
+  getBibleVerseSavesPage,
   getBibleVerseSaves,
   saveBibleVerseNote,
   setBibleVerseBookmarks,
   setBibleVerseHighlights,
+  type BibleVerseSaveCursor,
 } from '../services/bibleVerseSaveService';
+import {
+  BIBLE_BOOKS,
+  getChapterCount,
+  getFirstPassageFromScriptureReference,
+  validateScriptureReference,
+} from '../services/scriptureReference';
 
 type Tab = 'daily' | 'read';
 
@@ -78,25 +86,6 @@ const HIGHLIGHT_COLOR_BY_KEY = Object.fromEntries(
   BIBLE_HIGHLIGHT_OPTIONS.map((option) => [option.key, option.color])
 ) as Record<BibleHighlightColor, string>;
 
-const BIBLE_BOOKS = [
-  ['Genesis', 50], ['Exodus', 40], ['Leviticus', 27], ['Numbers', 36], ['Deuteronomy', 34],
-  ['Joshua', 24], ['Judges', 21], ['Ruth', 4], ['1 Samuel', 31], ['2 Samuel', 24],
-  ['1 Kings', 22], ['2 Kings', 25], ['1 Chronicles', 29], ['2 Chronicles', 36], ['Ezra', 10],
-  ['Nehemiah', 13], ['Esther', 10], ['Job', 42], ['Psalms', 150], ['Proverbs', 31],
-  ['Ecclesiastes', 12], ['Song of Solomon', 8], ['Isaiah', 66], ['Jeremiah', 52], ['Lamentations', 5],
-  ['Ezekiel', 48], ['Daniel', 12], ['Hosea', 14], ['Joel', 3], ['Amos', 9], ['Obadiah', 1],
-  ['Jonah', 4], ['Micah', 7], ['Nahum', 3], ['Habakkuk', 3], ['Zephaniah', 3], ['Haggai', 2],
-  ['Zechariah', 14], ['Malachi', 4], ['Matthew', 28], ['Mark', 16], ['Luke', 24], ['John', 21],
-  ['Acts', 28], ['Romans', 16], ['1 Corinthians', 16], ['2 Corinthians', 13], ['Galatians', 6],
-  ['Ephesians', 6], ['Philippians', 4], ['Colossians', 4], ['1 Thessalonians', 5],
-  ['2 Thessalonians', 3], ['1 Timothy', 6], ['2 Timothy', 4], ['Titus', 3], ['Philemon', 1],
-  ['Hebrews', 13], ['James', 5], ['1 Peter', 5], ['2 Peter', 3], ['1 John', 5], ['2 John', 1],
-  ['3 John', 1], ['Jude', 1], ['Revelation', 22],
-] as const;
-
-const getChapterCount = (book: string) =>
-  BIBLE_BOOKS.find(([name]) => name === book)?.[1] ?? 1;
-
 function parseReference(input: string) {
   const match = input.trim().match(/^(.*?)\s+(\d+)(?::(\d+))?$/);
 
@@ -111,79 +100,72 @@ function parseReference(input: string) {
   return { book: input.trim(), chapter: 1 };
 }
 
-function getFirstChapterFromReference(scriptureRef?: string) {
-  if (!scriptureRef) return null;
-
-  const match = scriptureRef
-    .trim()
-    .match(/^(.+?)\s+(\d+)(?::\d+)?(?:[-;].*)?$/);
-
-  if (!match) return null;
-
-  const matchingBook = BIBLE_BOOKS.find(
-    ([name]) => name.toLowerCase() === match[1].trim().toLowerCase()
-  );
-
-  if (!matchingBook) return null;
-
-  return {
-    book: matchingBook[0],
-    chapter: Math.min(Math.max(Number(match[2]), 1), matchingBook[1]),
-  };
-}
-
 export default function Bible() {
+  const route = useRoute<any>();
   const { colors, fonts } = useAccessibility();
   const styles = makeStyles(colors, fonts);
 
   const [tab, setTab] = useState<Tab>('daily');
-  const [reading, setReading] = useState<DailyReading | null>(null);
-  const [completed, setCompleted] = useState(false);
+  const [readings, setReadings] = useState<DailyReading[]>([]);
+  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingReadingId, setSubmittingReadingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [linkedReference, setLinkedReference] = useState<string | null>(null);
+  const handledLinkRequest = useRef<string | null>(null);
+  useEffect(() => {
+    const reference = route.params?.scriptureReference;
+    const nonce = route.params?.scriptureLinkNonce;
+    const requestKey = typeof reference === 'string' ? `${reference}:${String(nonce ?? '')}` : null;
+    if (!requestKey || requestKey === handledLinkRequest.current) return;
+    if (!getFirstPassageFromScriptureReference(reference)) return;
+
+    handledLinkRequest.current = requestKey;
+    setLinkedReference(reference);
+    setTab('read');
+  }, [route.params?.scriptureLinkNonce, route.params?.scriptureReference]);
 
   const loadReading = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
 
     try {
-      const { reading: todayReading, error: readingError } =
-        await getTodaysDailyReading();
+      const { readings: todayReadings, error: readingError } =
+        await getTodaysDailyReadings();
 
       if (readingError) {
         console.warn('Unable to load today\'s reading.', readingError.message);
-        setReading(null);
-        setCompleted(false);
+        setReadings([]);
+        setCompletedIds(new Set());
         setLoadError('We could not load today\'s reading. Please try again.');
         return;
       }
 
-      setReading(todayReading);
+      setReadings(todayReadings);
 
-      if (!todayReading) {
-        setCompleted(false);
+      if (!todayReadings.length) {
+        setCompletedIds(new Set());
         return;
       }
 
-      const { completed: isCompleted, error: completionError } =
-        await getDailyReadingCompletion(todayReading.id);
+      const { completedIds: loadedCompletedIds, error: completionError } =
+        await getDailyReadingCompletions(todayReadings.map((reading) => reading.id));
 
       if (completionError) {
         console.warn(
           'Unable to load the daily reading completion status.',
           completionError.message
         );
-        setCompleted(false);
+        setCompletedIds(new Set());
         setLoadError('We could not confirm your reading progress. Please try again.');
         return;
       }
 
-      setCompleted(isCompleted);
+      setCompletedIds(loadedCompletedIds);
     } catch (error) {
       console.warn('Unexpected error while loading today\'s reading.', error);
-      setReading(null);
-      setCompleted(false);
+      setReadings([]);
+      setCompletedIds(new Set());
       setLoadError('We could not load today\'s reading. Please try again.');
     } finally {
       setLoading(false);
@@ -194,10 +176,10 @@ export default function Bible() {
     loadReading();
   }, [loadReading]);
 
-  async function markComplete() {
-    if (completed || !reading) return;
+  async function markComplete(reading: DailyReading) {
+    if (completedIds.has(reading.id) || submittingReadingId) return;
 
-    setSubmitting(true);
+    setSubmittingReadingId(reading.id);
 
     try {
       const { completion, error } = await completeDailyReading(reading.id);
@@ -211,11 +193,11 @@ export default function Bible() {
         return;
       }
 
-      setCompleted(true);
+      setCompletedIds((current) => new Set([...current, reading.id]));
       const dayLabel = completion.current_streak === 1 ? 'day' : 'days';
       Alert.alert(
         'Reading completed',
-        `Today’s reading has been saved. Your current streak is ${completion.current_streak} ${dayLabel}.`
+        `This plan’s reading has been saved. Your ministry-wide streak is ${completion.current_streak} ${dayLabel}.`
       );
     } catch (error) {
       console.warn('Unexpected error while completing today\'s reading.', error);
@@ -224,9 +206,11 @@ export default function Bible() {
         'Please check your connection and try again.'
       );
     } finally {
-      setSubmitting(false);
+      setSubmittingReadingId(null);
     }
   }
+
+  const guidedReading = readings.find((reading) => !completedIds.has(reading.id)) || null;
 
   return (
     <View style={styles.container}>
@@ -282,12 +266,15 @@ export default function Bible() {
       {tab === 'read' ? (
         <BibleReader
           key={
-            reading && !completed
-              ? `daily-reading-${reading.id}`
+            linkedReference
+              ? `linked-reference-${linkedReference}`
+              : guidedReading
+              ? `daily-reading-${guidedReading.id}`
               : 'personal-reading'
           }
+          directReference={linkedReference || undefined}
           dailyReadingReference={
-            reading && !completed ? reading.scripture_ref : undefined
+            guidedReading ? guidedReading.scripture_ref : undefined
           }
         />
       ) : loading ? (
@@ -297,7 +284,7 @@ export default function Bible() {
         />
       ) : (
         <ScrollView showsVerticalScrollIndicator={false}>
-          <View style={styles.todayCard}>
+          <View style={styles.todayHeader}>
             <Text style={styles.date}>
               {new Date().toLocaleDateString('en-GB', {
                 weekday: 'long',
@@ -305,33 +292,36 @@ export default function Bible() {
                 month: 'long',
               })}
             </Text>
+            <Text style={styles.todayHint}>Complete any available plan once to continue the ministry-wide streak.</Text>
+          </View>
 
-            <Text style={styles.reference}>
-              {reading?.scripture_ref || 'No reading'}
-            </Text>
-
-            <Text style={styles.scripture}>
-              {reading
-                ? reading.reflection ||
-                  'Open the Read tab to read today’s passage.'
-                : 'There is no scripture scheduled for today.'}
-            </Text>
-
-            {loadError ? (
-              <View style={styles.readingError}>
-                <Text style={styles.readingErrorText}>{loadError}</Text>
-                <TouchableOpacity style={styles.retryButton} onPress={loadReading}>
-                  <Text style={styles.retryButtonText}>Try again</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
+          {loadError ? (
+            <View style={styles.readingError}>
+              <Text style={styles.readingErrorText}>{loadError}</Text>
+              <TouchableOpacity style={styles.retryButton} onPress={loadReading}>
+                <Text style={styles.retryButtonText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : readings.length ? readings.map((reading) => {
+            const completed = completedIds.has(reading.id);
+            const submitting = submittingReadingId === reading.id;
+            const validation = validateScriptureReference(reading.scripture_ref);
+            const referenceError = validation.isValid ? null : validation.error;
+            return <View key={reading.id} style={styles.todayCard}>
+              <Text style={styles.planName}>{reading.reading_plans?.name || `${reading.scheduled_date.slice(0, 4)} Reading Plan`}</Text>
+              <Text style={styles.reference}>{reading.scripture_ref}</Text>
+              <Text style={styles.scripture}>{reading.reflection || 'Open the Read tab to read today’s passage.'}</Text>
+              {referenceError ? <View style={styles.readingError} accessibilityLiveRegion="polite">
+                <Text style={styles.readingErrorText}>
+                  This scheduled reference needs correction: {referenceError} It cannot be opened or marked complete until an administrator fixes it.
+                </Text>
+              </View> : <TouchableOpacity
                 style={[
                   styles.completeBtn,
-                  (completed || !reading) && styles.disabledCompleteBtn,
+                  (completed || submittingReadingId !== null) && styles.disabledCompleteBtn,
                 ]}
-                disabled={completed || submitting || !reading}
-                onPress={markComplete}
+                disabled={completed || submittingReadingId !== null}
+                onPress={() => void markComplete(reading)}
               >
                 <Ionicons
                   name={
@@ -343,17 +333,14 @@ export default function Bible() {
                   color="#FFF"
                 />
                 <Text style={styles.completeText}>
-                  {!reading
-                    ? 'No reading scheduled'
-                    : completed
-                      ? 'Completed'
-                      : submitting
-                        ? 'Saving...'
-                        : 'Mark Complete'}
+                  {completed ? 'Completed' : submitting ? 'Saving...' : 'Mark Complete'}
                 </Text>
-              </TouchableOpacity>
-            )}
-          </View>
+              </TouchableOpacity>}
+            </View>;
+          }) : <View style={styles.todayCard}>
+            <Text style={styles.reference}>No reading</Text>
+            <Text style={styles.scripture}>There is no scripture scheduled for today.</Text>
+          </View>}
         </ScrollView>
       )}
     </View>
@@ -361,23 +348,42 @@ export default function Bible() {
 }
 
 function BibleReader({
+  directReference,
   dailyReadingReference,
 }: {
+  directReference?: string;
   dailyReadingReference?: string;
 }) {
   const { colors, fonts, colorScheme } = useAccessibility();
-  const dailyReadingStart = getFirstChapterFromReference(dailyReadingReference);
-  const isGuidedDailyReading = Boolean(dailyReadingStart);
+  const directReferenceStart = getFirstPassageFromScriptureReference(directReference);
+  const dailyReferenceValidation = dailyReadingReference
+    ? validateScriptureReference(dailyReadingReference)
+    : null;
+  const dailyReadingStart = dailyReferenceValidation?.isValid
+    ? getFirstPassageFromScriptureReference(dailyReadingReference)
+    : null;
+  const dailyPassages = dailyReferenceValidation?.isValid
+    ? dailyReferenceValidation.reference.passages
+    : [];
+  const dailyPassageLabels = dailyReferenceValidation?.isValid
+    ? dailyReferenceValidation.normalizedReference.split('; ')
+    : [];
+  const initialReferenceStart = directReferenceStart ?? dailyReadingStart;
+  const isDirectReference = Boolean(directReferenceStart);
+  const isGuidedDailyReading = Boolean(dailyReadingStart) && !isDirectReference;
+  const dailyReferenceError = dailyReferenceValidation && !dailyReferenceValidation.isValid
+    ? dailyReferenceValidation.error
+    : null;
 
   const [book, setBook] = useState<string>(
-    () => dailyReadingStart?.book ?? 'Genesis'
+    () => initialReferenceStart?.book ?? 'Genesis'
   );
-  const [chapter, setChapter] = useState(() => dailyReadingStart?.chapter ?? 1);
-  const [verse, setVerse] = useState<number | undefined>();
+  const [chapter, setChapter] = useState(() => initialReferenceStart?.chapter ?? 1);
+  const [verse, setVerse] = useState<number | undefined>(() => initialReferenceStart?.verse);
   const [input, setInput] = useState(
     () =>
-      dailyReadingStart
-        ? `${dailyReadingStart.book} ${dailyReadingStart.chapter}`
+      initialReferenceStart
+        ? `${initialReferenceStart.book} ${initialReferenceStart.chapter}${initialReferenceStart.verse ? `:${initialReferenceStart.verse}` : ''}`
         : 'Genesis'
   );
   const [passage, setPassage] = useState<any>(null);
@@ -387,6 +393,9 @@ function BibleReader({
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [verseSaves, setVerseSaves] = useState<BibleVerseSave[]>([]);
   const [allVerseSaves, setAllVerseSaves] = useState<BibleVerseSave[]>([]);
+  const [savedVerseCursor, setSavedVerseCursor] = useState<BibleVerseSaveCursor | null>(null);
+  const [savedVerseLoading, setSavedVerseLoading] = useState(false);
+  const [savedVerseLoadError, setSavedVerseLoadError] = useState<string | null>(null);
   const [isVerseActionsOpen, setIsVerseActionsOpen] = useState(false);
   const [isSavedVersesOpen, setIsSavedVersesOpen] = useState(false);
   const [isNoteEditorOpen, setIsNoteEditorOpen] = useState(false);
@@ -395,8 +404,10 @@ function BibleReader({
   const [readerTextSize, setReaderTextSize] = useState<BibleReaderTextSize>(
     'standard'
   );
+  const [dailyPassageIndex, setDailyPassageIndex] = useState(0);
   const [isTextSizeMenuOpen, setIsTextSizeMenuOpen] = useState(false);
   const readerScrollRef = useRef<ScrollViewInstance>(null);
+  const savedVerseLoadGeneration = useRef(0);
   const readerTextScale = BIBLE_READER_TEXT_SCALE[readerTextSize];
   const styles = makeStyles(colors, fonts, readerTextScale);
 
@@ -415,7 +426,7 @@ function BibleReader({
   }, []);
 
   useEffect(() => {
-    if (isGuidedDailyReading) return;
+    if (isGuidedDailyReading || isDirectReference) return;
 
     (async () => {
       const saved = await getLastPosition();
@@ -432,7 +443,7 @@ function BibleReader({
       }
       setVerse(saved?.verse);
     })();
-  }, [isGuidedDailyReading]);
+  }, [isDirectReference, isGuidedDailyReading]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -442,13 +453,13 @@ function BibleReader({
       const ref = `${book} ${chapter}`;
       const data = await fetchScripture(ref);
       setPassage(data);
-      if (!isGuidedDailyReading) {
+      if (!isGuidedDailyReading && !isDirectReference) {
         saveLastPosition(book, chapter, verse);
       }
     } finally {
       setLoading(false);
     }
-  }, [book, chapter, isGuidedDailyReading, verse]);
+  }, [book, chapter, isDirectReference, isGuidedDailyReading, verse]);
 
   useEffect(() => {
     load();
@@ -467,15 +478,44 @@ function BibleReader({
     setVerseSaves(saves);
   }, [book, chapter]);
 
-  async function openSavedVerses() {
-    const { saves, error } = await getAllBibleVerseSaves();
-    if (error) {
-      console.warn('Unable to load saved Bible activity.', error.message);
-      Alert.alert('Unable to load saved verses', 'Please check your connection and try again.');
-      return;
+  const loadSavedVersePage = useCallback(async (reset = false) => {
+    const cursor = reset ? null : savedVerseCursor;
+    if (!reset && !cursor) return;
+
+    const generation = ++savedVerseLoadGeneration.current;
+    setSavedVerseLoading(true);
+    setSavedVerseLoadError(null);
+
+    try {
+      const { saves, nextCursor, error } = await getBibleVerseSavesPage(cursor);
+      if (generation !== savedVerseLoadGeneration.current) return;
+      if (error) {
+        console.warn('Unable to load saved Bible activity.', error.message);
+        setSavedVerseLoadError('We could not load saved verses. Please try again.');
+        return;
+      }
+
+      setAllVerseSaves((current) => {
+        if (reset) return saves;
+        const existingIds = new Set(current.map((save) => save.id));
+        return [...current, ...saves.filter((save) => !existingIds.has(save.id))];
+      });
+      setSavedVerseCursor(nextCursor);
+    } catch (error) {
+      if (generation !== savedVerseLoadGeneration.current) return;
+      console.warn('Unexpected error while loading saved Bible activity.', error);
+      setSavedVerseLoadError('We could not load saved verses. Please try again.');
+    } finally {
+      if (generation === savedVerseLoadGeneration.current) setSavedVerseLoading(false);
     }
-    setAllVerseSaves(saves);
+  }, [savedVerseCursor]);
+
+  function openSavedVerses() {
+    setAllVerseSaves([]);
+    setSavedVerseCursor(null);
+    setSavedVerseLoadError(null);
     setIsSavedVersesOpen(true);
+    void loadSavedVersePage(true);
   }
 
   function openSavedVerse(save: BibleVerseSave) {
@@ -532,6 +572,19 @@ function BibleReader({
     setVerse(undefined);
     setSelectedVerses([]);
     setInput(`${book} ${selectedChapter}`);
+    setSearchStep(null);
+    setIsPassageNavigationOpen(false);
+  }
+
+  function selectDailyPassage(index: number) {
+    const passage = dailyPassages[index];
+    if (!passage) return;
+    setDailyPassageIndex(index);
+    setBook(passage.book);
+    setChapter(passage.startChapter);
+    setVerse(passage.startVerse);
+    setInput(`${passage.book} ${passage.startChapter}${passage.startVerse ? ':' + passage.startVerse : ''}`);
+    setSelectedVerses([]);
     setSearchStep(null);
     setIsPassageNavigationOpen(false);
   }
@@ -684,7 +737,28 @@ function BibleReader({
         showsVerticalScrollIndicator={false}
         style={styles.reader}
       >
+      {dailyReferenceError ? (
+        <View style={styles.readingError} accessibilityLiveRegion="polite">
+          <Text style={styles.readingErrorText}>
+            The scheduled daily reference needs correction: {dailyReferenceError} It was not opened automatically. You can still use the reader below for another passage.
+          </Text>
+        </View>
+      ) : null}
       <View style={styles.readerNavigation}>
+        {dailyPassages.length > 1 ? <View style={styles.dailyPassagePicker}>
+          <Text style={styles.dailyPassageLabel}>Today’s reading has {dailyPassages.length} passages. Open each one:</Text>
+          <View style={styles.dailyPassageOptions}>
+            {dailyPassageLabels.map((label, index) => <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ selected: dailyPassageIndex === index }}
+              key={`${label}-${index}`}
+              onPress={() => selectDailyPassage(index)}
+              style={[styles.dailyPassageOption, dailyPassageIndex === index && styles.dailyPassageOptionActive]}
+            >
+              <Text style={[styles.dailyPassageOptionText, dailyPassageIndex === index && styles.dailyPassageOptionTextActive]}>{label}</Text>
+            </TouchableOpacity>)}
+          </View>
+        </View> : null}
         <TouchableOpacity
           accessibilityLabel="Choose Bible passage"
           accessibilityRole="button"
@@ -1053,7 +1127,29 @@ function BibleReader({
                   </View>
                   {save.note ? <Text numberOfLines={2} style={styles.savedVerseNote}>{save.note}</Text> : null}
                 </TouchableOpacity>
-              )) : <Text style={styles.savedVersesEmpty}>No saved verses yet. Select a verse to highlight, bookmark, or add a note.</Text>}
+              )) : !savedVerseLoading && !savedVerseLoadError ? <Text style={styles.savedVersesEmpty}>No saved verses yet. Select a verse to highlight, bookmark, or add a note.</Text> : null}
+
+              {savedVerseLoading ? <ActivityIndicator color={colors.primary} style={styles.savedVersesLoading} /> : null}
+
+              {savedVerseLoadError ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => void loadSavedVersePage(allVerseSaves.length === 0)}
+                  style={styles.savedVersesLoadMore}
+                >
+                  <Text style={styles.savedVersesLoadMoreText}>Retry loading saved verses</Text>
+                </TouchableOpacity>
+              ) : savedVerseCursor ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: savedVerseLoading }}
+                  disabled={savedVerseLoading}
+                  onPress={() => void loadSavedVersePage()}
+                  style={styles.savedVersesLoadMore}
+                >
+                  <Text style={styles.savedVersesLoadMoreText}>Load older saved verses</Text>
+                </TouchableOpacity>
+              ) : null}
             </ScrollView>
           </View>
         </View>
@@ -1170,12 +1266,30 @@ function makeStyles(colors: any, fonts: any, readerTextScale = 1) {
     todayCard: {
       backgroundColor: colors.surface,
       borderRadius: 22,
+      marginTop: spacing.sm,
       padding: spacing.lg,
+    },
+
+    todayHeader: {
+      paddingHorizontal: spacing.xs,
     },
 
     date: {
       color: colors.textMuted,
       marginBottom: spacing.sm,
+    },
+
+    todayHint: {
+      color: colors.textMuted,
+      fontSize: fonts.caption,
+      lineHeight: fonts.caption * 1.45,
+    },
+
+    planName: {
+      color: colors.textMuted,
+      fontSize: fonts.caption,
+      fontWeight: '800',
+      marginBottom: spacing.xs,
     },
 
     reference: {
@@ -1349,6 +1463,48 @@ function makeStyles(colors: any, fonts: any, readerTextScale = 1) {
       backgroundColor: colors.surface,
       borderRadius: 18,
       padding: spacing.sm,
+    },
+
+    dailyPassagePicker: {
+      borderBottomColor: colors.borderSoft,
+      borderBottomWidth: 1,
+      paddingBottom: spacing.sm,
+      paddingHorizontal: spacing.xs,
+    },
+
+    dailyPassageLabel: {
+      color: colors.textMuted,
+      fontSize: fonts.caption,
+      lineHeight: fonts.caption * 1.4,
+    },
+
+    dailyPassageOptions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.xs,
+      marginTop: spacing.xs,
+    },
+
+    dailyPassageOption: {
+      borderColor: colors.primary,
+      borderRadius: 10,
+      borderWidth: 1,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 7,
+    },
+
+    dailyPassageOptionActive: {
+      backgroundColor: colors.primary,
+    },
+
+    dailyPassageOptionText: {
+      color: colors.primary,
+      fontSize: fonts.caption,
+      fontWeight: '700',
+    },
+
+    dailyPassageOptionTextActive: {
+      color: '#FFF',
     },
 
     readerNavigationButton: {
@@ -1717,6 +1873,25 @@ function makeStyles(colors: any, fonts: any, readerTextScale = 1) {
       lineHeight: fonts.body * 1.5,
       paddingVertical: spacing.lg,
       textAlign: 'center',
+    },
+
+    savedVersesLoading: {
+      marginVertical: spacing.md,
+    },
+
+    savedVersesLoadMore: {
+      alignItems: 'center',
+      borderColor: colors.primary,
+      borderRadius: 12,
+      borderWidth: 1,
+      marginVertical: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+    },
+
+    savedVersesLoadMoreText: {
+      color: colors.primary,
+      fontWeight: '700',
     },
   });
 }

@@ -1,7 +1,7 @@
 /**
  * Application-facing records for the production schema.
  *
- * Keep these aligned with `supabase/migrations/202611070001_initial_schema.sql`.
+ * Keep these aligned with the versioned `supabase/migrations` schema.
  * They are deliberately independent of generated Supabase types until the new
  * project exists and its database types can be generated from the live schema.
  */
@@ -9,6 +9,8 @@
 export type AppRole = 'pastor' | 'admin' | 'editor' | 'member';
 export type ContentStatus = 'draft' | 'published' | 'archived';
 export type PrayerRequestStatus = 'pending' | 'reviewed' | 'closed';
+export type ReadingPlanEnrollmentMode = 'required' | 'optional';
+export type ReadingPlanMembershipStatus = 'active' | 'left';
 
 export interface Profile {
   id: string;
@@ -39,7 +41,18 @@ export interface ReadingPlan {
   plan_year: number;
   description: string | null;
   status: ContentStatus;
+  enrollment_mode: ReadingPlanEnrollmentMode;
   created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReadingPlanMembership {
+  plan_id: string;
+  user_id: string;
+  status: ReadingPlanMembershipStatus;
+  joined_at: string;
+  left_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -57,6 +70,7 @@ export interface DailyReading {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  reading_plans?: Pick<ReadingPlan, 'id' | 'name' | 'plan_year' | 'status' | 'enrollment_mode'> | null;
 }
 
 export type BibleHighlightColor = 'gold' | 'green' | 'blue' | 'pink';
@@ -88,6 +102,29 @@ export interface BibleStudy {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type StudyCommentStatus = 'visible' | 'hidden';
+
+export interface StudyComment {
+  id: string;
+  study_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+  is_own: boolean;
+  is_hidden: boolean;
+}
+
+export interface StudyCommentModerationItem {
+  id: string;
+  study_id: string;
+  study_name: string;
+  study_date: string;
+  author_name: string;
+  body: string;
+  status: StudyCommentStatus;
+  created_at: string;
 }
 
 export interface StudyMedia {
@@ -147,6 +184,7 @@ export interface Announcement {
   status: ContentStatus;
   published_at: string | null;
   expires_at: string | null;
+  send_push: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -184,6 +222,7 @@ export interface PushToken {
   user_id: string;
   token: string;
   platform: string | null;
+  ministry_alerts: boolean;
   last_seen_at: string;
   created_at: string;
   updated_at: string;

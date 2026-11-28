@@ -374,7 +374,29 @@ Editor and reported `Success. No rows returned`.
   substitute for physical Android testing.
 - The project owner approved build 5 as Pastor's first Android tester release.
   iOS testing is deliberately deferred to the final-release milestone because
-  the project does not currently have Apple Developer Program membership.
+  the project did not then have Apple Developer Program membership.
+
+## 27 November 2026 — Build 7 integration and store-account status
+
+- `202611270001_validate_daily_reading_references.sql` and
+  `202611270002_harden_ministry_alerts.sql` were applied to
+  `word-alive-prod` after the read-only live result was reviewed. Both returned
+  “Success. No rows returned”; read-only checks confirmed the reference guard,
+  announcement trigger, and alert sender are present.
+- The live reading report identified 23 current/upcoming rows. The owner reports
+  that all but the 29 December 2027 draft are corrected. The remaining
+  slash-delimited reference awaits pastoral confirmation and must stay a draft.
+- A local integration branch combines reading safeguards, Streams routing,
+  Scripture links, named immediate study comments, required/optional reading
+  plans with one ministry-wide streak, and cursor pagination for saved verses
+  and study history. It needs the full suite and physical-device checks before
+  any release artefact.
+- Apple Developer Program payment was made for an individual membership. App
+  Store Connect access remains pending Apple activation. Individual membership
+  would show the Account Holder’s legal name as the App Store seller; obtain the
+  ministry legal entity’s D-U-N-S number and request conversion before public
+  App Store distribution. Google Play Console payment is planned for 28
+  November. No EAS, TestFlight, Play Console, or other build is authorised yet.
 
 ## Known blockers
 
@@ -452,6 +474,12 @@ Editor and reported `Success. No rows returned`.
 23 November 2026 — Admin notice creation and editing passed the physical Galaxy A26 draft test on the PR #56 branch, including retrieval after app restart. The owner also verified notice formatting persisted after reopening. See TEST_PLAN.md for scope and pending verification.
 
 2027 reading plan: the draft import in supabase/migrations/202611230001_import_2027_draft_readings.sql uses the 365 dates in docs/2027 BIBLE STUDY PLAN.docx. Calendar dates determine the app day numbers. Book and chapter wording is preserved. Local PostgreSQL-engine checks passed for all dates and references, draft status, repeat execution, preservation of edits, partial-plan rollback, and the existing 2026 schedule. Production verification returned 365 draft readings dated 1 January through 31 December 2027. Pastoral review is pending.
+
+Correction, 27 November 2026: the earlier reference check established date/count
+integrity but did not use the reader's canonical book-and-chapter parser. The
+new source audit identifies 22 app-unresolvable 2027 references and three
+2026 reference-range faults. See RELEASE_CHECKLIST.md for the live-data review
+and correction gate; do not treat the earlier wording as reader validation.
 
 Admin → Readings now groups entries by plan and scheduled month on feature/group-admin-readings. The current year's published plan opens first when available. No migration is required. The isolated browser interaction check passed (see TEST_PLAN.md). Physical-device verification remains pending.
 

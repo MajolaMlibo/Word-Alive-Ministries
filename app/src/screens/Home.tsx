@@ -266,7 +266,7 @@ function AnnouncementCard({
             <Text style={styles.announcementActionButtonText}>
               {announcement.action_label}
             </Text>
-            <Ionicons name="open-outline" size={17} color="#FFF" />
+            <Ionicons name="open-outline" size={17} color="#FFF" style={styles.announcementActionIcon} />
           </TouchableOpacity>
         ) : null}
         {isRead ? (
@@ -478,7 +478,7 @@ export default function HomeScreen() {
         );
       } else {
         const { reads, error: announcementReadsError } = user
-          ? await getAnnouncementReads(user.id)
+          ? await getAnnouncementReads(user.id, announcementData.map((announcement) => announcement.id))
           : { reads: [], error: null };
 
         if (announcementReadsError) {
@@ -1028,7 +1028,9 @@ function makeStyles(
     primaryButton: {
       backgroundColor: colors.primary,
       borderRadius: 14,
+      minHeight: 46,
       paddingVertical: 14,
+      paddingHorizontal: spacing.md,
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
@@ -1038,7 +1040,10 @@ function makeStyles(
       color: '#FFF',
       fontWeight: '700',
       fontSize: fonts.body,
+      flexShrink: 1,
+      lineHeight: fonts.body * 1.3,
       marginRight: 6,
+      textAlign: 'center',
     },
 
     quickTitle: {
@@ -1245,17 +1250,28 @@ function makeStyles(
       alignItems: 'center',
       backgroundColor: colors.primary,
       borderRadius: 14,
-      flexDirection: 'row',
       justifyContent: 'center',
       marginTop: spacing.md,
+      minHeight: 48,
+      paddingHorizontal: 48,
       paddingVertical: 12,
+      position: 'relative',
     },
 
     announcementActionButtonText: {
       color: '#FFF',
+      flexShrink: 1,
       fontSize: fonts.body,
       fontWeight: '700',
-      marginRight: spacing.xs,
+      lineHeight: fonts.body * 1.3,
+      textAlign: 'center',
+      width: '100%',
+    },
+
+    announcementActionIcon: {
+      alignSelf: 'center',
+      position: 'absolute',
+      right: spacing.md,
     },
 
     announcementReadButton: {
