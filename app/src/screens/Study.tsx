@@ -39,8 +39,10 @@ function formatStudyDate(studyDate: string) {
   });
 }
 
-function formatStudyTime(startTime: string) {
-  return startTime.slice(0, 5);
+function formatStudyTime(startTime: string | null, endTime: string | null) {
+  if (startTime && endTime) return `${startTime.slice(0, 5)} – ${endTime.slice(0, 5)}`;
+  if (startTime) return startTime.slice(0, 5);
+  return endTime ? `Ends ${endTime.slice(0, 5)}` : null;
 }
 
 export default function StudyScreen() {
@@ -297,11 +299,11 @@ export default function StudyScreen() {
             <Ionicons name="calendar-outline" size={15} color={colors.textMuted} />
             <Text style={styles.meta}>{formatStudyDate(study.study_date)}</Text>
 
-            {study.start_time ? (
+            {formatStudyTime(study.start_time, study.end_time) ? (
               <>
                 <Text style={styles.dot}>•</Text>
                 <Ionicons name="time-outline" size={15} color={colors.textMuted} />
-                <Text style={styles.meta}>{formatStudyTime(study.start_time)}</Text>
+                <Text style={styles.meta}>{formatStudyTime(study.start_time, study.end_time)}</Text>
               </>
             ) : null}
           </View>
@@ -774,17 +776,17 @@ function makeStyles(colors: any, fonts: any) {
     commentsError: { color: colors.danger, fontSize: fonts.caption, lineHeight: fonts.caption * 1.4, marginTop: spacing.sm },
     commentsLoading: { marginVertical: spacing.sm },
     commentInput: { borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, color: colors.text, fontSize: fonts.body, minHeight: 46, paddingHorizontal: spacing.sm },
-    commentSubmit: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', marginTop: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md },
+    commentSubmit: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', marginTop: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md },
     commentSubmitDisabled: { opacity: 0.55 },
-    commentSubmitText: { color: '#FFFFFF', fontSize: fonts.body, fontWeight: '700', marginLeft: spacing.xs },
+    commentSubmitText: { color: '#FFFFFF', flexShrink: 1, fontSize: fonts.body, fontWeight: '700', lineHeight: fonts.body * 1.3, marginLeft: spacing.xs, textAlign: 'center' },
     commentCard: { backgroundColor: colors.background, borderRadius: 12, marginTop: spacing.sm, padding: spacing.sm },
     commentHeader: { alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' },
     commentAuthor: { color: colors.text, flex: 1, fontSize: fonts.caption, fontWeight: '800', paddingRight: spacing.sm },
     commentDate: { color: colors.textMuted, fontSize: fonts.caption },
     commentBody: { color: colors.text, fontSize: fonts.body, lineHeight: fonts.body * 1.45, marginTop: 3 },
     commentHidden: { color: colors.textMuted, fontSize: fonts.caption, fontStyle: 'italic', marginTop: 3 },
-    commentsMore: { alignItems: 'center', borderColor: colors.primary, borderRadius: 10, borderWidth: 1, marginTop: spacing.sm, paddingVertical: 9 },
-    commentsMoreText: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700' },
+    commentsMore: { alignItems: 'center', borderColor: colors.primary, borderRadius: 10, borderWidth: 1, justifyContent: 'center', marginTop: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md, paddingVertical: 9 },
+    commentsMoreText: { color: colors.primary, flexShrink: 1, fontSize: fonts.caption, fontWeight: '700', lineHeight: fonts.caption * 1.3, textAlign: 'center' },
 
     retryButton: {
       alignItems: 'center',

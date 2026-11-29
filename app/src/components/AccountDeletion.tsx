@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../services/supabase';
 import { useAccessibility } from '../theme/AccessibilityContext';
+import { spacing } from '../theme/theme';
 
 function Action({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   const { colors } = useAccessibility();
   return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={{ alignItems: 'center', borderColor: colors.primary, borderRadius: 12, borderWidth: 1, justifyContent: 'center', minHeight: 44, opacity: disabled ? 0.6 : 1, paddingHorizontal: 16, paddingVertical: 10, width: '100%' }}>
+    style={{ alignItems: 'center', borderColor: colors.primary, borderRadius: 12, borderWidth: 1, justifyContent: 'center', minHeight: 48, opacity: disabled ? 0.6 : 1, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, width: '100%' }}>
     <Text style={{ color: colors.primary, flexShrink: 1, fontWeight: '700', lineHeight: 20, textAlign: 'center' }}>{label}</Text>
   </TouchableOpacity>;
 }
@@ -31,7 +32,7 @@ export function AccountDeletion({ userId }: { userId: string }) {
     setBusy(false);
     setStatus(error ? 'failed' : withdraw ? 'ready' : 'pending');
   }
-  return <View style={{ padding: 16, backgroundColor: colors.surface }}>
+  return <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: spacing.md }}>
     {status === 'ready' && <Action label="Request account deletion" onPress={() => setStatus('confirm')} />}
     {status === 'loading' && <Text style={{ color: colors.text }}>Checking account request…</Text>}
     {status === 'failed' && <Action label="Check deletion request again" onPress={() => refresh(n => n + 1)} />}

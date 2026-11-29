@@ -146,6 +146,7 @@ export async function getMyReadingPlanMemberships() {
     return {
       memberships: [] as ReadingPlanMembership[],
       error: new Error('You must be signed in to view plan membership.'),
+      isSignedIn: false,
     };
   }
 
@@ -155,7 +156,7 @@ export async function getMyReadingPlanMemberships() {
     .eq('user_id', session.user.id)
     .eq('status', 'active');
 
-  return { memberships: (data as ReadingPlanMembership[]) || [], error };
+  return { memberships: (data as ReadingPlanMembership[]) || [], error, isSignedIn: true };
 }
 
 export async function joinReadingPlan(planId: string) {
