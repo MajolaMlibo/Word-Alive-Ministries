@@ -37,6 +37,12 @@ export async function submitStudyComment(studyId: string, message: string) {
   return { comment: (data as StudyComment | null) || null, error };
 }
 
+export async function deleteOwnStudyComment(commentId: string) {
+  return supabase.rpc('delete_own_study_comment', {
+    target_comment: commentId,
+  });
+}
+
 export async function getStudyCommentModerationPage(
   search: string,
   cursor: StudyCommentModerationCursor | null = null,

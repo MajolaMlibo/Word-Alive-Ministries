@@ -138,14 +138,22 @@ const styles = makeStyles(colors, fonts);
     >
       {/* HERO */}
       <View style={styles.hero}>
-        {profile && pushSupported ? (
+        {profile ? (
           <TouchableOpacity
-            accessibilityHint="Turns alerts for live sermons and selected church notices on or off for this device"
-            accessibilityLabel={`Ministry alerts, ${alerts ? 'on' : 'off'}`}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: alerts, disabled: savingAlerts }}
-            disabled={savingAlerts}
+            accessibilityHint={pushSupported
+              ? 'Turns alerts for live sermons and selected church notices on or off for this device'
+              : 'Ministry alerts need an installed app and are not available in Expo Go'}
+            accessibilityLabel={pushSupported
+              ? `Ministry alerts, ${alerts ? 'on' : 'off'}`
+              : 'Ministry alerts unavailable in Expo Go'}
+            accessibilityRole={pushSupported ? 'switch' : 'button'}
+            accessibilityState={pushSupported ? { checked: alerts, disabled: savingAlerts } : undefined}
+            disabled={pushSupported && savingAlerts}
             onPress={async () => {
+              if (!pushSupported) {
+                Alert.alert('Ministry alerts', 'Alerts need the installed Word Alive Ministries app. Expo Go cannot receive them.');
+                return;
+              }
               setSavingAlerts(true);
               try {
                 await setDeviceSubscription(profile.id, !alerts);
@@ -159,12 +167,12 @@ const styles = makeStyles(colors, fonts);
                 setSavingAlerts(false);
               }
             }}
-            style={[styles.alertButton, alerts && styles.alertButtonEnabled]}
+            style={[styles.alertButton, pushSupported && alerts && styles.alertButtonEnabled, !pushSupported && styles.alertButtonUnavailable]}
           >
             {savingAlerts ? (
               <ActivityIndicator color="#FFF" size="small" />
             ) : (
-              <Ionicons name={alerts ? 'notifications' : 'notifications-outline'} size={23} color="#FFF" />
+              <Ionicons name={pushSupported && alerts ? 'notifications' : 'notifications-outline'} size={23} color="#FFF" />
             )}
             {alerts ? <View pointerEvents="none" style={styles.alertStatusDot} /> : null}
           </TouchableOpacity>
@@ -259,6 +267,10 @@ function makeStyles(colors: any, fonts: any) {
 
     alertButtonEnabled: {
       backgroundColor: 'rgba(255,255,255,0.26)',
+    },
+
+    alertButtonUnavailable: {
+      opacity: 0.62,
     },
 
     alertStatusDot: {

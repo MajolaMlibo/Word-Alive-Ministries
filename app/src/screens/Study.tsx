@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
+  Alert,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -15,7 +16,7 @@ import FormattedText from '../components/FormattedText';
 import { supabase } from '../services/supabase';
 import { BibleStudy, StudyComment, StudyMedia } from '../services/database';
 import { getStudyMedia, getStudyMediaUrls } from '../services/studyMediaService';
-import { getStudyCommentPage, StudyCommentCursor, submitStudyComment } from '../services/studyCommentService';
+import { deleteOwnStudyComment, getStudyCommentPage, StudyCommentCursor, submitStudyComment } from '../services/studyCommentService';
 import { getSouthAfricaDate } from '../services/dailyReadingService';
 import { getCurrentUserRole, isAdminRole } from '../services/roleService';
 import {
@@ -70,6 +71,7 @@ export default function StudyScreen() {
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentSending, setCommentSending] = useState(false);
+  const [commentDeletingId, setCommentDeletingId] = useState<string | null>(null);
   const studyLoadGeneration = useRef(0);
 
   const loadStudies = useCallback(async (which: StudyFilter, includeUpcoming: boolean) => {
@@ -261,10 +263,36 @@ export default function StudyScreen() {
     setCommentDraft('');
   };
 
+  const deleteComment = (comment: StudyComment) => {
+    if (commentDeletingId) return;
+    Alert.alert('Delete your comment?', 'This cannot be undone.', [
+      { text: 'Keep comment', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => void (async () => {
+          setCommentDeletingId(comment.id);
+          setCommentsError(null);
+          const { error } = await deleteOwnStudyComment(comment.id);
+          setCommentDeletingId(null);
+          if (error) {
+            console.warn('Unable to delete study comment.', error.message);
+            setCommentsError('Your comment could not be deleted. Please try again.');
+            return;
+          }
+          setComments((current) => current.filter((item) => item.id !== comment.id));
+        })(),
+      },
+    ]);
+  };
+
   const renderStudyCard = (study: BibleStudy) => {
     const open = expandedId === study.id;
     const mediaForStudy = studyMedia.filter((item) => item.study_id === study.id);
-    const commentsAvailable = study.status === 'published' && study.study_date <= getSouthAfricaDate();
+    const today = getSouthAfricaDate();
+    const commentsAvailable = study.status === 'published'
+      && study.study_date <= today
+      && (!study.expires_on || study.expires_on >= today);
 
     return (
       <View key={study.id} style={styles.card}>
@@ -374,7 +402,7 @@ export default function StudyScreen() {
                   </TouchableOpacity>
                 </>
               ) : (
-                <Text style={styles.commentsHint}>Comments open when this study is published and takes place.</Text>
+                <Text style={styles.commentsHint}>Comments are available while this published study is current.</Text>
               )}
 
               {commentsError ? <Text style={styles.commentsError}>{commentsError}</Text> : null}
@@ -388,6 +416,18 @@ export default function StudyScreen() {
                   {comment.is_hidden ? (
                     <Text style={styles.commentHidden}>This comment is hidden by the ministry team.</Text>
                   ) : <Text style={styles.commentBody}>{comment.body}</Text>}
+                  {comment.is_own ? (
+                    <TouchableOpacity
+                      accessibilityLabel="Delete your comment"
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: commentDeletingId === comment.id }}
+                      disabled={commentDeletingId !== null}
+                      onPress={() => deleteComment(comment)}
+                      style={styles.commentDelete}
+                    >
+                      <Text style={styles.commentDeleteText}>{commentDeletingId === comment.id ? 'Deleting…' : 'Delete comment'}</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
               ))}
               {!commentsLoading && commentsAvailable && comments.length === 0 && !commentsError ? <Text style={styles.commentsHint}>Be the first to comment.</Text> : null}
@@ -785,6 +825,8 @@ function makeStyles(colors: any, fonts: any) {
     commentDate: { color: colors.textMuted, fontSize: fonts.caption },
     commentBody: { color: colors.text, fontSize: fonts.body, lineHeight: fonts.body * 1.45, marginTop: 3 },
     commentHidden: { color: colors.textMuted, fontSize: fonts.caption, fontStyle: 'italic', marginTop: 3 },
+    commentDelete: { alignSelf: 'flex-start', justifyContent: 'center', marginTop: spacing.xs, minHeight: 44, paddingRight: spacing.md },
+    commentDeleteText: { color: colors.danger, fontSize: fonts.caption, fontWeight: '700' },
     commentsMore: { alignItems: 'center', borderColor: colors.primary, borderRadius: 10, borderWidth: 1, justifyContent: 'center', marginTop: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md, paddingVertical: 9 },
     commentsMoreText: { color: colors.primary, flexShrink: 1, fontSize: fonts.caption, fontWeight: '700', lineHeight: fonts.caption * 1.3, textAlign: 'center' },
 

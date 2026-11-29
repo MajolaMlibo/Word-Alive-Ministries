@@ -585,7 +585,7 @@ function StudyImagesManager({
 }
 
 function StudiesManager({ administratorId, styles }: { administratorId: string; styles: any }) {
-  const blank = () => ({ name: '', scripture: '', date: '', start: '', end: '', description: '', location: '', status: 'draft' as ContentStatus });
+  const blank = () => ({ name: '', scripture: '', date: '', expiresOn: '', start: '', end: '', description: '', location: '', status: 'draft' as ContentStatus });
   const list = useContentList(getAdminBibleStudies);
   const { items: studies, loading } = list;
   const [form, setForm] = useState(blank);
@@ -601,7 +601,7 @@ function StudiesManager({ administratorId, styles }: { administratorId: string; 
   };
   const reset = () => { setDraftNumber(n => n + 1); applyForm(blank(), null); };
   const startEditing = (study: BibleStudy) => {
-    applyForm({ name: study.study_name, scripture: study.scripture_ref || '', date: study.study_date, start: study.start_time?.slice(0, 5) || '', end: study.end_time?.slice(0, 5) || '', description: study.description || '', location: study.location_or_url || '', status: study.status }, study);
+    applyForm({ name: study.study_name, scripture: study.scripture_ref || '', date: study.study_date, expiresOn: study.expires_on || '', start: study.start_time?.slice(0, 5) || '', end: study.end_time?.slice(0, 5) || '', description: study.description || '', location: study.location_or_url || '', status: study.status }, study);
   };
   const edit = (study: BibleStudy) => {
     if (editing?.id === study.id) return;
@@ -619,8 +619,11 @@ function StudiesManager({ administratorId, styles }: { administratorId: string; 
     if (!form.name.trim() || !form.date) {
       Alert.alert('Check study details', 'A study name and date are required.'); return;
     }
+    if (form.expiresOn && form.expiresOn < form.date) {
+      Alert.alert('Check study expiry', 'The expiry date cannot be before the study date.'); return;
+    }
     setSaving(true);
-    const { study, error } = await saveBibleStudy({ studyName: form.name, scriptureRef: toOptional(form.scripture), studyDate: form.date, startTime: toOptional(form.start), endTime: toOptional(form.end), description: toOptional(form.description), locationOrUrl: toOptional(form.location), status: form.status }, administratorId, editing?.id);
+    const { study, error } = await saveBibleStudy({ studyName: form.name, scriptureRef: toOptional(form.scripture), studyDate: form.date, expiresOn: toOptional(form.expiresOn), startTime: toOptional(form.start), endTime: toOptional(form.end), description: toOptional(form.description), locationOrUrl: toOptional(form.location), status: form.status }, administratorId, editing?.id);
     setSaving(false);
     if (error || !study) { Alert.alert('Unable to save study', 'Please check your connection and try again.'); return; }
     list.reload();
@@ -632,6 +635,8 @@ function StudiesManager({ administratorId, styles }: { administratorId: string; 
       <Field label="Study or event title" value={form.name} onChangeText={(name) => setForm(current => ({ ...current, name }))} styles={styles} />
       <Field label="Specific sermon verses (optional)" value={form.scripture} onChangeText={(scripture) => setForm(current => ({ ...current, scripture }))} styles={styles} />
       <DateTimeField label="Study date" value={form.date} onChange={(date) => setForm(current => ({ ...current, date }))} mode="date" styles={styles} />
+      <DateTimeField label="End / expiry date (optional)" value={form.expiresOn} onChange={(expiresOn) => setForm(current => ({ ...current, expiresOn }))} mode="date" optional styles={styles} />
+      <Text style={styles.helperText}>The study stays available through this date, then expires.</Text>
       <DateTimeField label="Start time (optional)" value={form.start} onChange={(start) => setForm(current => ({ ...current, start }))} mode="time" optional styles={styles} />
       <DateTimeField label="End time (optional)" value={form.end} onChange={(end) => setForm(current => ({ ...current, end }))} mode="time" optional styles={styles} />
       <Field label="Location or HTTPS link (optional)" value={form.location} onChangeText={(location) => setForm(current => ({ ...current, location }))} styles={styles} />
@@ -644,7 +649,7 @@ function StudiesManager({ administratorId, styles }: { administratorId: string; 
     </EditorCard>
     <Text style={styles.listTitle}>Scheduled studies and events</Text>
     {list.searchControl('Search studies')}
-    {loading ? <ActivityIndicator color={styles.primaryColor} size="large" style={styles.loading} /> : studies.length ? studies.map((study) => <ContentListCard key={study.id} title={study.study_name} subtitle={`${study.study_date} • ${titleCase(study.status)}`} onEdit={() => edit(study)} onDelete={study.status === 'draft' ? () => remove(study) : undefined} styles={styles} />) : <EmptyState icon="school-outline" message="No Bible studies yet." styles={styles} />}
+    {loading ? <ActivityIndicator color={styles.primaryColor} size="large" style={styles.loading} /> : studies.length ? studies.map((study) => <ContentListCard key={study.id} title={study.study_name} subtitle={`${study.study_date}${study.expires_on ? ` – expires ${study.expires_on}` : ''} • ${titleCase(study.status)}`} onEdit={() => edit(study)} onDelete={study.status === 'draft' ? () => remove(study) : undefined} styles={styles} />) : <EmptyState icon="school-outline" message="No Bible studies yet." styles={styles} />}
     {list.pageControl(styles)}
   </View>;
 }

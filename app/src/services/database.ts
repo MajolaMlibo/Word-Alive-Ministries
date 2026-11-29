@@ -94,6 +94,7 @@ export interface BibleStudy {
   study_name: string;
   scripture_ref: string | null;
   study_date: string;
+  expires_on: string | null;
   start_time: string | null;
   end_time: string | null;
   description: string | null;

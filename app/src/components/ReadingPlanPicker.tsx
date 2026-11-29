@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -83,23 +83,6 @@ export default function ReadingPlanPicker({ onMembershipChanged }: Props) {
     await onMembershipChanged?.();
   };
 
-  const requiredPlans = useMemo(
-    () => plans.filter((plan) => plan.enrollment_mode === 'required'),
-    [plans]
-  );
-  const optionalPlans = useMemo(
-    () => plans.filter((plan) => plan.enrollment_mode === 'optional'),
-    [plans]
-  );
-  const recommendedOptionalPlans = useMemo(
-    () => optionalPlans.slice(0, 3),
-    [optionalPlans]
-  );
-  const planCountLabel = useMemo(() => {
-    if (!appliedSearch) return 'Published plans';
-    return `Search results for “${appliedSearch}”`;
-  }, [appliedSearch]);
-
   const renderPlan = (plan: ReadingPlan) => {
     const required = plan.enrollment_mode === 'required';
     const joined = activePlanIds.has(plan.id);
@@ -107,11 +90,10 @@ export default function ReadingPlanPicker({ onMembershipChanged }: Props) {
     return <View key={plan.id} style={styles.planCard}>
       <View style={styles.planHeading}>
         <Text style={styles.planName}>{plan.name}</Text>
-        <Text style={[styles.badge, required ? styles.requiredBadge : styles.optionalBadge]}>{required ? 'Required' : 'Optional'}</Text>
       </View>
       <Text style={styles.planYear}>{plan.plan_year} plan</Text>
       {plan.description ? <Text numberOfLines={3} style={styles.description}>{plan.description}</Text> : null}
-      {required ? <Text style={styles.included}>Included for every member</Text> : (
+      {required ? null : (
         <TouchableOpacity
           accessibilityLabel={`${joined ? 'Leave' : 'Join'} ${plan.name}`}
           accessibilityRole="button"
@@ -136,40 +118,31 @@ export default function ReadingPlanPicker({ onMembershipChanged }: Props) {
   };
 
   return <View style={styles.card}>
-    <View style={styles.headingRow}>
+    <TouchableOpacity
+      accessibilityLabel={expanded ? 'Hide Bible plans' : 'View Bible plans'}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      onPress={() => setExpanded((isExpanded) => !isExpanded)}
+      style={styles.planToggle}
+    >
       <View style={styles.headingIcon}><Ionicons color="#FFFFFF" name="book-outline" size={20} /></View>
       <View style={styles.headingText}>
         <Text style={styles.title}>Bible plans</Text>
-        <Text style={styles.hint}>Required plans are included for everyone. Join optional plans to add them to your calendar and Today tab.</Text>
+        <Text style={styles.hint}>View plans for your calendar.</Text>
       </View>
-    </View>
+      <View style={styles.viewPlansLabel}>
+        <Text style={styles.viewPlansLabelText}>{expanded ? 'Hide plans' : 'View plans'}</Text>
+        <Ionicons color={colors.primary} name={expanded ? 'chevron-up' : 'chevron-down'} size={18} />
+      </View>
+    </TouchableOpacity>
 
-    <View style={styles.summaryRow}>
-      <Text numberOfLines={2} style={styles.summaryText}>
-        {loading ? 'Loading plans…' : requiredPlans.length
-          ? `${requiredPlans.length} ministry plan${requiredPlans.length === 1 ? '' : 's'} included for you.`
-          : 'Required plans are included for every member.'}
-      </Text>
-      <TouchableOpacity
-        accessibilityLabel={expanded ? 'Hide Bible plans' : 'View Bible plans'}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded((isExpanded) => !isExpanded)}
-        style={styles.viewPlansButton}
-      >
-        <Text style={styles.viewPlansButtonText}>{expanded ? 'Hide plans' : 'View plans'}</Text>
-        <Ionicons color="#FFFFFF" name={expanded ? 'chevron-up' : 'chevron-down'} size={18} />
-      </TouchableOpacity>
-    </View>
-
-    {error ? <View style={styles.errorRow}>
-      <Text style={styles.error}>{error}</Text>
-      <TouchableOpacity accessibilityLabel="Retry loading Bible plans" accessibilityRole="button" onPress={() => void loadPlans()} style={styles.retryButton}>
-        <Text style={styles.retryButtonText}>Retry</Text>
-      </TouchableOpacity>
-    </View> : null}
-
-    {expanded ? <>
+    {expanded ? <View style={styles.planBody}>
+      {error ? <View style={styles.errorRow}>
+        <Text style={styles.error}>{error}</Text>
+        <TouchableOpacity accessibilityLabel="Retry loading Bible plans" accessibilityRole="button" onPress={() => void loadPlans()} style={styles.retryButton}>
+          <Text style={styles.retryButtonText}>Retry</Text>
+        </TouchableOpacity>
+      </View> : null}
       <View style={styles.searchRow}>
         <TextInput
           accessibilityLabel="Search Bible plans"
@@ -187,38 +160,25 @@ export default function ReadingPlanPicker({ onMembershipChanged }: Props) {
         </TouchableOpacity>
       </View>
 
-      {loading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : appliedSearch ? (
-        <>
-          <Text style={styles.resultLabel}>{planCountLabel}{plans.length === 50 ? ' · showing the first 50; refine your search.' : ''}</Text>
-          {plans.length ? plans.map(renderPlan) : <Text style={styles.empty}>No published Bible plans match this search.</Text>}
-        </>
-      ) : (
-        <>
-          {requiredPlans.length ? <>
-            <Text style={styles.resultLabel}>Included plans</Text>
-            {requiredPlans.map(renderPlan)}
-          </> : null}
-          <Text style={styles.resultLabel}>Recommended plans</Text>
-          {recommendedOptionalPlans.length ? recommendedOptionalPlans.map(renderPlan) : <Text style={styles.empty}>No optional Bible plans are available right now.</Text>}
-          {optionalPlans.length > recommendedOptionalPlans.length ? <Text style={styles.moreHint}>Search to browse all optional Bible plans.</Text> : null}
-        </>
-      )}
-    </> : null}
+      {loading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : <>
+        <Text style={styles.resultLabel}>{appliedSearch ? `Search results for “${appliedSearch}”` : 'Published plans'}{plans.length === 50 ? ' · showing the first 50; refine your search.' : ''}</Text>
+        {plans.length ? plans.map(renderPlan) : <Text style={styles.empty}>No published Bible plans match this search.</Text>}
+      </>}
+    </View> : null}
   </View>;
 }
 
 function makeStyles(colors: any, fonts: any) {
   return StyleSheet.create({
-    card: { backgroundColor: colors.surface, borderRadius: 20, marginBottom: spacing.lg, padding: spacing.md },
-    headingRow: { flexDirection: 'row' },
+    card: { backgroundColor: colors.surface, borderRadius: 20, marginBottom: spacing.lg, overflow: 'hidden' },
+    planToggle: { alignItems: 'center', flexDirection: 'row', minHeight: 72, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
     headingIcon: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 18, height: 36, justifyContent: 'center', marginRight: spacing.sm, width: 36 },
     headingText: { flex: 1 },
     title: { color: colors.text, fontSize: fonts.subtitle, fontWeight: '800' },
     hint: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.45, marginTop: 2 },
-    summaryRow: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-    summaryText: { color: colors.textMuted, flex: 1, fontSize: fonts.caption, lineHeight: fonts.caption * 1.4, minWidth: 0 },
-    viewPlansButton: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 12, flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', minHeight: 48, paddingHorizontal: spacing.md },
-    viewPlansButtonText: { color: '#FFFFFF', flexShrink: 1, fontSize: fonts.caption, fontWeight: '800', lineHeight: fonts.caption * 1.3, textAlign: 'center' },
+    viewPlansLabel: { alignItems: 'center', flexDirection: 'row', gap: spacing.xs, marginLeft: spacing.sm },
+    viewPlansLabelText: { color: colors.primary, fontSize: fonts.caption, fontWeight: '800' },
+    planBody: { borderTopColor: colors.borderSoft, borderTopWidth: 1, padding: spacing.md },
     searchRow: { flexDirection: 'row', marginTop: spacing.md },
     searchInput: { backgroundColor: colors.background, borderColor: colors.borderSoft, borderRadius: 12, borderWidth: 1, color: colors.text, flex: 1, fontSize: fonts.body, minHeight: 48, minWidth: 0, paddingHorizontal: spacing.sm },
     searchButton: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 12, justifyContent: 'center', marginLeft: spacing.xs, minHeight: 48, width: 48 },
@@ -229,14 +189,10 @@ function makeStyles(colors: any, fonts: any) {
     loading: { marginTop: spacing.md },
     resultLabel: { color: colors.textMuted, fontSize: fonts.caption, fontWeight: '700', marginTop: spacing.md },
     planCard: { backgroundColor: colors.background, borderColor: colors.borderSoft, borderRadius: 14, borderWidth: 1, marginTop: spacing.sm, padding: spacing.sm },
-    planHeading: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.xs, justifyContent: 'space-between' },
-    planName: { color: colors.text, flex: 1, fontSize: fonts.body, fontWeight: '800', minWidth: 0, paddingRight: spacing.xs },
-    badge: { borderRadius: 8, flexShrink: 0, fontSize: fonts.caption, fontWeight: '800', overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 3 },
-    requiredBadge: { backgroundColor: colors.accentSoft, color: colors.primary },
-    optionalBadge: { backgroundColor: colors.borderSoft, color: colors.textMuted },
+    planHeading: { alignItems: 'flex-start', flexDirection: 'row' },
+    planName: { color: colors.text, flex: 1, fontSize: fonts.body, fontWeight: '800', minWidth: 0 },
     planYear: { color: colors.textMuted, fontSize: fonts.caption, marginTop: 2 },
     description: { color: colors.text, fontSize: fonts.caption, lineHeight: fonts.caption * 1.45, marginTop: spacing.xs },
-    included: { color: colors.primary, fontSize: fonts.caption, fontWeight: '700', marginTop: spacing.sm },
     membershipButton: { alignItems: 'center', borderRadius: 10, justifyContent: 'center', marginTop: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md },
     joinButton: { backgroundColor: colors.primary },
     leaveButton: { borderColor: colors.danger, borderWidth: 1 },
@@ -245,6 +201,5 @@ function makeStyles(colors: any, fonts: any) {
     joinButtonText: { color: '#FFFFFF' },
     leaveButtonText: { color: colors.danger },
     empty: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.45, marginTop: spacing.sm },
-    moreHint: { color: colors.textMuted, fontSize: fonts.caption, lineHeight: fonts.caption * 1.45, marginTop: spacing.sm },
   });
 }
