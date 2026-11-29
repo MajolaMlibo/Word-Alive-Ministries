@@ -43,6 +43,12 @@ export async function deleteOwnStudyComment(commentId: string) {
   });
 }
 
+export async function deleteStudyCommentAsModerator(commentId: string) {
+  return supabase.rpc('delete_study_comment_as_moderator', {
+    target_comment: commentId,
+  });
+}
+
 export async function getStudyCommentModerationPage(
   search: string,
   cursor: StudyCommentModerationCursor | null = null,
