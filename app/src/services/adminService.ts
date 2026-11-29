@@ -26,6 +26,7 @@ export type BibleStudyInput = {
   studyName: string;
   scriptureRef: string | null;
   studyDate: string;
+  expiresOn: string | null;
   startTime: string | null;
   endTime: string | null;
   description: string | null;
@@ -126,6 +127,7 @@ export async function saveBibleStudy(
     study_name: input.studyName.trim(),
     scripture_ref: input.scriptureRef,
     study_date: input.studyDate,
+    expires_on: input.expiresOn,
     start_time: input.startTime,
     end_time: input.endTime,
     description: input.description,
