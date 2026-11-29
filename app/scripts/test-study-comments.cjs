@@ -40,6 +40,7 @@ const migration = (file) => readFileSync(resolve(root, 'supabase/migrations', fi
     await db.exec(migration('202611270003_study_comments.sql'));
     await db.exec(migration('202611290006_study_expiry.sql'));
     await db.exec(migration('202611290007_delete_own_study_comment.sql'));
+    await db.exec(migration('202611290008_delete_study_comment_as_moderator.sql'));
     await db.exec('reset role');
     await rows("insert into public.bible_studies(id,study_name,study_date,status) values($1,'Comments study',current_date,'published')", [study]);
     await rows("insert into public.bible_studies(id,study_name,study_date,expires_on,status) values($1,'Expired study',current_date - 2,current_date - 1,'published')", [expiredStudy]);
@@ -69,6 +70,7 @@ const migration = (file) => readFileSync(resolve(root, 'supabase/migrations', fi
     assert((await page()).some((comment) => comment.id === first.id));
     await assert.rejects(rows('select public.set_study_comment_visibility($1,false)', [first.id]), /Access denied/);
     await assert.rejects(rows('select public.delete_own_study_comment($1)', [first.id]), /Comment not found/);
+    await assert.rejects(rows('select public.delete_study_comment_as_moderator($1)', [first.id]), /Access denied/);
 
     await signIn(pastor);
     await rows('select public.set_study_comment_visibility($1,false)', [first.id]);
@@ -80,6 +82,15 @@ const migration = (file) => readFileSync(resolve(root, 'supabase/migrations', fi
     const ownHidden = (await page()).find((comment) => comment.id === first.id);
     assert.equal(ownHidden.is_hidden, true);
 
+    await signIn(pastor);
+    await rows('select public.set_study_comment_visibility($1,true)', [first.id]);
+    await signIn(other);
+    assert((await page()).some((comment) => comment.id === first.id));
+    await signIn(pastor);
+    await rows('select public.delete_study_comment_as_moderator($1)', [first.id]);
+    await signIn(other);
+    assert.equal((await page()).some((comment) => comment.id === first.id), false);
+
     await db.exec('reset role');
     await rows("insert into public.study_comments(study_id,author_id,author_name,body) select $1,$2,'Fixture '||n,'Comment '||n from generate_series(1,21) n", [study, pastor]);
     await signIn(other);
@@ -87,7 +98,7 @@ const migration = (file) => readFileSync(resolve(root, 'supabase/migrations', fi
     assert.equal(firstPage.length, 21);
     const visibleIds = new Set(firstPage.map((comment) => comment.id));
     assert.equal(visibleIds.size, 21);
-    console.log('PASS: named immediate comments, self-deletion, study expiry, server validation, profanity/link blocking, rate limits, post moderation, RLS, and cursor-page shape.');
+    console.log('PASS: named immediate comments, self-deletion, moderation restore and deletion, study expiry, server validation, profanity/link blocking, rate limits, post moderation, RLS, and cursor-page shape.');
   } finally {
     await db.close();
   }

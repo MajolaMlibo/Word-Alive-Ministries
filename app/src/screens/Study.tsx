@@ -12,6 +12,7 @@ import {
   TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import FormattedText from '../components/FormattedText';
 import { supabase } from '../services/supabase';
 import { BibleStudy, StudyComment, StudyMedia } from '../services/database';
@@ -49,6 +50,7 @@ function formatStudyTime(startTime: string | null, endTime: string | null) {
 export default function StudyScreen() {
   const { colors, fonts } = useAccessibility();
   const styles = makeStyles(colors, fonts);
+  const isFocused = useIsFocused();
 
   const [filter, setFilter] = useState<StudyFilter>('past');
   const [todayStudies, setTodayStudies] = useState<BibleStudy[]>([]);
@@ -207,13 +209,13 @@ export default function StudyScreen() {
 
   useEffect(() => {
     let active = true;
+    if (!expandedId || !isFocused) return () => { active = false; };
+
     setComments([]);
     setCommentsCursor(null);
     setCommentsHaveMore(false);
     setCommentsError(null);
     setCommentDraft('');
-
-    if (!expandedId) return () => { active = false; };
 
     setCommentsLoading(true);
     void (async () => {
@@ -231,7 +233,7 @@ export default function StudyScreen() {
     })();
 
     return () => { active = false; };
-  }, [expandedId]);
+  }, [expandedId, isFocused]);
 
   const loadMoreComments = async () => {
     if (!expandedId || !commentsCursor || commentsLoading) return;

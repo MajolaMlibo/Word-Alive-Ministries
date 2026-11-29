@@ -5,6 +5,7 @@ import { StudyCommentModerationItem } from '../services/database';
 import {
   getStudyCommentModerationPage,
   StudyCommentModerationCursor,
+  deleteStudyCommentAsModerator,
   setStudyCommentVisibility,
 } from '../services/studyCommentService';
 
@@ -83,6 +84,28 @@ export default function StudyCommentsManager({ styles }: { styles: any }) {
     );
   };
 
+  const deleteComment = (comment: StudyCommentModerationItem) => {
+    Alert.alert(
+      'Delete comment permanently?',
+      'This removes the comment for everyone and cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete comment',
+          style: 'destructive',
+          onPress: async () => {
+            const { error: deleteError } = await deleteStudyCommentAsModerator(comment.id);
+            if (deleteError) {
+              Alert.alert('Unable to delete comment', 'Please refresh and try again.');
+              return;
+            }
+            setComments((current) => current.filter((item) => item.id !== comment.id));
+          },
+        },
+      ],
+    );
+  };
+
   return <View>
     <Text style={styles.panelHint}>Comments post immediately under the member’s name. Hide unsuitable content after review; hidden comments remain available to the author and ministry team.</Text>
     <AdminSearchBar
@@ -103,6 +126,9 @@ export default function StudyCommentsManager({ styles }: { styles: any }) {
       <View style={styles.cardActions}>
         <TouchableOpacity onPress={() => setVisibility(comment, comment.status === 'hidden')}>
           <Text style={comment.status === 'hidden' ? styles.editText : styles.deleteText}>{comment.status === 'hidden' ? 'Restore' : 'Hide'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => deleteComment(comment)}>
+          <Text style={styles.deleteText}>Delete permanently</Text>
         </TouchableOpacity>
       </View>
     </View>) : <View style={styles.emptyCard}><Text style={styles.emptyText}>No study comments match this search.</Text></View>}
