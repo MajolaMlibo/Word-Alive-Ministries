@@ -138,6 +138,37 @@ const styles = makeStyles(colors, fonts);
     >
       {/* HERO */}
       <View style={styles.hero}>
+        {profile && pushSupported ? (
+          <TouchableOpacity
+            accessibilityHint="Turns alerts for live sermons and selected church notices on or off for this device"
+            accessibilityLabel={`Ministry alerts, ${alerts ? 'on' : 'off'}`}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: alerts, disabled: savingAlerts }}
+            disabled={savingAlerts}
+            onPress={async () => {
+              setSavingAlerts(true);
+              try {
+                await setDeviceSubscription(profile.id, !alerts);
+                setAlerts(!alerts);
+              } catch (error) {
+                Alert.alert(
+                  'Unable to change ministry alerts',
+                  error instanceof Error ? error.message : 'Please try again.'
+                );
+              } finally {
+                setSavingAlerts(false);
+              }
+            }}
+            style={[styles.alertButton, alerts && styles.alertButtonEnabled]}
+          >
+            {savingAlerts ? (
+              <ActivityIndicator color="#FFF" size="small" />
+            ) : (
+              <Ionicons name={alerts ? 'notifications' : 'notifications-outline'} size={23} color="#FFF" />
+            )}
+            {alerts ? <View pointerEvents="none" style={styles.alertStatusDot} /> : null}
+          </TouchableOpacity>
+        ) : null}
         {/* <View style={styles.avatar}>
           <Ionicons name="person" size={42} color="#FFF" />
         </View> */}
@@ -190,18 +221,7 @@ const styles = makeStyles(colors, fonts);
         </Text>
       </View>
 
-      {profile && pushSupported && <TouchableOpacity style={styles.achievement} disabled={savingAlerts}
-        accessibilityRole="switch" accessibilityState={{ checked: alerts, disabled: savingAlerts }}
-        onPress={async () => {
-          setSavingAlerts(true);
-          try { await setDeviceSubscription(profile.id, !alerts); setAlerts(!alerts); }
-          catch (error) { Alert.alert('Unable to change ministry alerts', error instanceof Error ? error.message : 'Please try again.'); }
-          finally { setSavingAlerts(false); }
-        }}>
-        <Text style={styles.achievementTitle}>Ministry alerts · {alerts ? 'On' : 'Off'}</Text>
-        <Text style={styles.achievementText}>Live sermons and selected church notices on this device.</Text>
-      </TouchableOpacity>}
-      {profile && <AccountDeletion key={profile.id} userId={profile.id} />}
+      {profile && <View style={styles.accountSection}><AccountDeletion key={profile.id} userId={profile.id} /></View>}
     </ScrollView>
   );
 }
@@ -220,6 +240,37 @@ function makeStyles(colors: any, fonts: any) {
       alignItems: "center",
       padding: spacing.xl,
       marginBottom: spacing.lg,
+      position: 'relative',
+    },
+
+    alertButton: {
+      alignItems: 'center',
+      backgroundColor: 'rgba(255,255,255,0.16)',
+      borderColor: 'rgba(255,255,255,0.32)',
+      borderRadius: 14,
+      borderWidth: 1,
+      height: 48,
+      justifyContent: 'center',
+      left: spacing.sm,
+      position: 'absolute',
+      top: spacing.sm,
+      width: 48,
+    },
+
+    alertButtonEnabled: {
+      backgroundColor: 'rgba(255,255,255,0.26)',
+    },
+
+    alertStatusDot: {
+      backgroundColor: colors.accent,
+      borderColor: colors.primary,
+      borderRadius: 6,
+      borderWidth: 2,
+      height: 12,
+      position: 'absolute',
+      right: 5,
+      top: 5,
+      width: 12,
     },
 
     avatar: {
@@ -245,12 +296,13 @@ function makeStyles(colors: any, fonts: any) {
 
     statsRow: {
       flexDirection: "row",
-      justifyContent: "space-between",
+      gap: spacing.md,
       marginBottom: spacing.lg,
     },
 
     statCard: {
-      width: "48%",
+      flex: 1,
+      minWidth: 0,
       backgroundColor: colors.surface,
       borderRadius: 18,
       padding: spacing.lg,
@@ -267,6 +319,7 @@ function makeStyles(colors: any, fonts: any) {
     statLabel: {
       color: colors.textMuted,
       marginTop: 4,
+      textAlign: 'center',
     },
 
     achievement: {
@@ -288,6 +341,10 @@ function makeStyles(colors: any, fonts: any) {
       color: "#E8F5E9",
       textAlign: "center",
       lineHeight: fonts.body * 1.5,
+      marginTop: spacing.xs,
+    },
+
+    accountSection: {
       marginTop: spacing.xs,
     },
 
