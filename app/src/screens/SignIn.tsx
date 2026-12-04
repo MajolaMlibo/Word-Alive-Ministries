@@ -203,7 +203,7 @@ export default function SignIn() {
         <View style={styles.hero}>
           <Ionicons name="book" size={56} color={colors.accent} />
           <Text style={styles.title}>Word Alive</Text>
-          <Text style={styles.subtitle}>Ministries</Text>
+          <Text style={styles.subtitle}>Sanctuary</Text>
         </View>
 
         <View style={styles.card}>
