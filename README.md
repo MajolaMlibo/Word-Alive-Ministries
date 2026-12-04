@@ -1,6 +1,6 @@
-# Word Alive Ministries
+# Word Alive Sanctuary
 
-Word Alive Ministries is an Expo React Native mobile app for Android and iOS.
+Word Alive Sanctuary is an Expo React Native mobile app for Android and iOS.
 It gives church members daily Bible-reading guidance, reading-progress tracking,
 a reading-plan and ministry-events calendar, Bible-study details, reader-only
 text-size controls, and a private profile photo.
@@ -17,7 +17,7 @@ are in [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
 The current Android tester build is version `1.0.2` / Android `versionCode`
 `5`, built from merged `main` commit `60771a94`. It contains the current Bible
 verse-action and visual Admin-editor work. On 21 November 2026 it installed,
-launched as the standalone Word Alive Ministries package, and restored a
+launched as the standalone Word Alive Sanctuary package, and restored a
 signed-in Home session after a force-close/relaunch on the `Mlibo_AP1` Android
 virtual device. It is authorised for Pastor's first Android tester release;
 the installer link, expiry date, known limitations, and physical-device test
@@ -45,11 +45,11 @@ docs/       Project status, architecture, test plan, release checklist, tester g
 3. Run these commands:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Dev\Word Alive Ministries\app'
+Set-Location -LiteralPath '<repository root>\app'
 npm ci
 ```
 
-4. Create `C:\Dev\Word Alive Ministries\app\.env` manually. The repository
+4. Create `app\.env` manually. The repository
    intentionally has no `.env.example` file. Add exactly these two lines,
    replacing the values with the production Supabase values:
 
@@ -128,5 +128,5 @@ member data.
 ## Licence
 
 This repository currently has no project-wide open-source licence. Treat the
-application source as private Word Alive Ministries project material unless the
+application source as private Word Alive Sanctuary project material unless the
 project owner publishes a licence deliberately.

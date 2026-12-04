@@ -191,7 +191,7 @@ export default function PrayerScreen() {
         <Ionicons name="heart" color="#FFF" size={32} />
         <Text style={styles.heroTitle}>Prayer Requests</Text>
         <Text style={styles.heroText}>
-          Share your request privately with the Word Alive Ministries team.
+          Share your request privately with the Word Alive Sanctuary team.
         </Text>
       </View>
 

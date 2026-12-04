@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Word Alive Ministries",
+    "name": "Word Alive Sanctuary",
     "slug": "word-alive-ministries",
     "scheme": "wordalive-ministries",
     "version": "1.0.2",
@@ -32,7 +32,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Word Alive Ministries to access your photos so you can set a profile picture or add a study-note image.",
+          "photosPermission": "Allow Word Alive Sanctuary to access your photos so you can set a profile picture or add a study-note image.",
           "microphonePermission": false
         }
       ],
