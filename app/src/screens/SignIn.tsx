@@ -165,7 +165,7 @@ export default function SignIn() {
         setConfirmPassword('');
 
         if (data.session) {
-          Alert.alert('Account created', 'Welcome to Word Alive Ministries.');
+          Alert.alert('Account created', 'Welcome to Word Alive Sanctuary.');
         } else {
           showAccountInstructions();
         }
@@ -213,7 +213,7 @@ export default function SignIn() {
           <Text style={styles.text}>
             {isCreatingAccount
               ? 'Create an account to save your progress and receive church updates.'
-              : 'Sign in to continue your journey with Word Alive Ministries.'}
+              : 'Sign in to continue your journey with Word Alive Sanctuary.'}
           </Text>
 
           {isCreatingAccount ? (

@@ -151,7 +151,7 @@ const styles = makeStyles(colors, fonts);
             disabled={pushSupported && savingAlerts}
             onPress={async () => {
               if (!pushSupported) {
-                Alert.alert('Ministry alerts', 'Alerts need the installed Word Alive Ministries app. Expo Go cannot receive them.');
+                Alert.alert('Ministry alerts', 'Alerts need the installed Word Alive Sanctuary app. Expo Go cannot receive them.');
                 return;
               }
               setSavingAlerts(true);
@@ -200,7 +200,7 @@ const styles = makeStyles(colors, fonts);
         </TouchableOpacity>
 
         <Text style={styles.name}>{profile?.name || "Member"}</Text>
-        <Text style={styles.member}>Word Alive Ministries</Text>
+        <Text style={styles.member}>Word Alive Sanctuary</Text>
       </View>
 
       {/* STATS */}

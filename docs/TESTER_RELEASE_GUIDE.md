@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This guide covers the next delivery stage: installing Word Alive Ministries as
+This guide covers the next delivery stage: installing Word Alive Sanctuary as
 a standalone app for the pastor and a small tester group. It does not authorise
 a public App Store or Google Play release.
 
@@ -29,7 +29,7 @@ Expo Go.
 - **Link expiry:** 5 December 2026
 
 On 21 November 2026, build 5 installed on the `Mlibo_AP1` Android virtual
-device, opened the standalone Word Alive Ministries package rather than Expo
+device, opened the standalone Word Alive Sanctuary package rather than Expo
 Go, and restored the signed-in Home screen after a force-close/relaunch. This
 is sufficient smoke-test evidence for Pastor's first Android tester release.
 It is not evidence that all member flows work on every physical Android phone.

@@ -168,7 +168,7 @@ export default function App() {
         const recovery = await establishSessionFromAuthUrl(url);
         if (isMounted && recovery) setIsPasswordRecovery(true);
       } catch {
-        if (isMounted) Alert.alert('Unable to open email link', 'Request a fresh email and open the newest link on the phone with Word Alive Ministries installed.');
+        if (isMounted) Alert.alert('Unable to open email link', 'Request a fresh email and open the newest link on the phone with Word Alive Sanctuary installed.');
       }
     }
 

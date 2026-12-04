@@ -37,7 +37,7 @@ export function AccountDeletion({ userId }: { userId: string }) {
     {status === 'loading' && <Text style={{ color: colors.text }}>Checking account request…</Text>}
     {status === 'failed' && <Action label="Check deletion request again" onPress={() => refresh(n => n + 1)} />}
     {status === 'confirm' && <>
-      <Text style={{ color: colors.text }}>Ask the church administrator to delete your Word Alive Ministries account and associated personal data, including your profile, reading progress, private notes and prayer requests. Your account stays active until the administrator processes the request.</Text>
+      <Text style={{ color: colors.text }}>Ask the church administrator to delete your Word Alive Sanctuary account and associated personal data, including your profile, reading progress, private notes and prayer requests. Your account stays active until the administrator processes the request.</Text>
       <Action label="Submit deletion request" disabled={busy} onPress={() => void save(false)} />
       <Action label="Keep my account" disabled={busy} onPress={() => setStatus('ready')} />
     </>}
@@ -52,7 +52,7 @@ export function PublicDeletionHelp({ onSignIn }: { onSignIn: () => void }) {
   const { colors } = useAccessibility();
   const contact = process.env.EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL;
   return <View style={{ padding: 24, gap: 12, backgroundColor: colors.surface }}>
-    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 22 }}>Delete your Word Alive Ministries account</Text>
+    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 22 }}>Delete your Word Alive Sanctuary account</Text>
     <Text style={{ color: colors.text }}>Sign in here to request deletion of your account, profile, reading history, private notes and prayers. The church administrator reviews the request. You can withdraw it before processing.</Text>
     <Action label="Sign in to request deletion" onPress={onSignIn} />
     {contact && <Text selectable style={{ color: colors.text }}>For help accessing your account, email {contact}.</Text>}

@@ -246,7 +246,7 @@ export default function MoreScreen() {
             <Text style={styles.connectTitle}>Connect with us</Text>
           </View>
           <Text style={styles.connectHint}>
-            Follow Word Alive Ministries on our official channels.
+            Follow Word Alive Sanctuary on our official channels.
           </Text>
           <View style={styles.connectCard}>
             {links.map((link, index) => (
@@ -294,7 +294,7 @@ export default function MoreScreen() {
 
       <TouchableOpacity
         accessibilityHint="Signs out on this device"
-        accessibilityLabel="Sign out of Word Alive Ministries"
+        accessibilityLabel="Sign out of Word Alive Sanctuary"
         accessibilityRole="button"
         onPress={handleSignOut}
         style={styles.signOutButton}
