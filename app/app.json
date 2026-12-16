@@ -3,14 +3,14 @@
     "name": "Word Alive Sanctuary",
     "slug": "word-alive-ministries",
     "scheme": "wordalive-ministries",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
 
     "ios": {
       "bundleIdentifier": "za.org.wordalivesanctuary",
-      "supportsTablet": true
+      "supportsTablet": false
     },
 
     "android": {
