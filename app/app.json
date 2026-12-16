@@ -9,7 +9,7 @@
     "icon": "./assets/icon.png",
 
     "ios": {
-      "bundleIdentifier": "com.wordaliveministries.app",
+      "bundleIdentifier": "za.org.wordalivesanctuary",
       "supportsTablet": true
     },
 
